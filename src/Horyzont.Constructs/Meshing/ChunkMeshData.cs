@@ -9,6 +9,7 @@ public sealed class ChunkMeshData : IDisposable
 {
     private readonly PooledBuffer<Vector3> _collision = new();
     private readonly PooledBuffer<CellPos> _lights = new();
+    private readonly PooledBuffer<BlockModelInstance> _models = new();
 
     /// <summary>Greedy-merged cube faces (one render surface per chunk).</summary>
     public MeshSurface Cubes { get; } = new();
@@ -22,8 +23,11 @@ public sealed class ChunkMeshData : IDisposable
     /// <summary>Cells of the lit lamps of the chunk, in construct cells (K6-30 D7); the game puts a light on each.</summary>
     public ReadOnlySpan<CellPos> LightCells => _lights.AsSpan();
 
+    /// <summary>Cells drawn with a 3D model instead of faces (W2-M1), in cell order x, y, z; their collision is in <see cref="CollisionFaces"/>.</summary>
+    public ReadOnlySpan<BlockModelInstance> Models => _models.AsSpan();
+
     /// <summary>True when there is nothing to render and nothing to collide with.</summary>
-    public bool IsEmpty => Cubes.IsEmpty && Shapes.IsEmpty && _collision.Count == 0;
+    public bool IsEmpty => Cubes.IsEmpty && Shapes.IsEmpty && _collision.Count == 0 && _models.Count == 0;
 
     /// <summary>Empties the buffers, keeping their capacity.</summary>
     public void Clear()
@@ -32,11 +36,14 @@ public sealed class ChunkMeshData : IDisposable
         Shapes.Clear();
         _collision.Clear();
         _lights.Clear();
+        _models.Clear();
     }
 
     internal void AddCollisionVertex(Vector3 position) => _collision.Add(position);
 
     internal void AddLightCell(CellPos cell) => _lights.Add(cell);
+
+    internal void AddModel(BlockModelInstance instance) => _models.Add(instance);
 
     /// <inheritdoc />
     public void Dispose()
@@ -45,5 +52,6 @@ public sealed class ChunkMeshData : IDisposable
         Shapes.Dispose();
         _collision.Dispose();
         _lights.Dispose();
+        _models.Dispose();
     }
 }

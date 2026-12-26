@@ -24,6 +24,17 @@ public sealed class BlockRenderTableTests
     private static readonly BlockTypeCatalog _catalog = BlockTypeCatalog.Parse(Encoding.UTF8.GetBytes(Json), new NoMeshes());
 
     [Fact]
+    public void Get_Model_IsPassedThrough_AndDoesNotOcclude()
+    {
+        var table = ModelMeshContent.Table(withModels: true);
+
+        Assert.Equal("chest", table.Get(ModelMeshContent.Chest).Model);
+        Assert.False(table.Get(ModelMeshContent.Chest).Occludes);
+        Assert.Null(table.Get(ModelMeshContent.Stone).Model);
+        Assert.True(table.Get(ModelMeshContent.Stone).Occludes);
+    }
+
+    [Fact]
     public void Get_Zero_IsEmpty()
     {
         var table = BlockRenderTable.Build([new RegistryEntry(1, "core:stone_block")], _catalog);

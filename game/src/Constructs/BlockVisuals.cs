@@ -16,10 +16,11 @@ public sealed class BlockVisuals : IDisposable
 
     private const int TextureSize = 16;
 
-    private BlockVisuals(Texture2DArray textures, ShaderMaterial material)
+    private BlockVisuals(Texture2DArray textures, ShaderMaterial material, BlockModelLibrary models)
     {
         Textures = textures;
         Material = material;
+        Models = models;
     }
 
     /// <summary>Texture array of the block materials.</summary>
@@ -28,12 +29,27 @@ public sealed class BlockVisuals : IDisposable
     /// <summary>Material shared by every chunk surface.</summary>
     public ShaderMaterial Material { get; }
 
-    /// <summary>Builds the textures and the material from the content.</summary>
+    /// <summary>Meshes of the block models (W2-M1); empty while no block names a model.</summary>
+    public BlockModelLibrary Models { get; }
+
+    /// <summary>Builds the textures, the material and the block models from the content.</summary>
     /// <param name="catalog">Block content.</param>
     /// <returns>The visuals.</returns>
+    /// <exception cref="InvalidDataException">A model file or one of its parts is missing.</exception>
     public static BlockVisuals Create(BlockTypeCatalog catalog)
     {
         ArgumentNullException.ThrowIfNull(catalog);
+        return Create(catalog, BlockModelLibrary.Load(catalog));
+    }
+
+    /// <summary>Builds the textures and the material from the content, with a ready model library (engine tests); the visuals own it.</summary>
+    /// <param name="catalog">Block content.</param>
+    /// <param name="models">The model library.</param>
+    /// <returns>The visuals.</returns>
+    internal static BlockVisuals Create(BlockTypeCatalog catalog, BlockModelLibrary models)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(models);
         var images = new Godot.Collections.Array<Image>();
         foreach (var material in catalog.Materials)
         {
@@ -62,17 +78,18 @@ public sealed class BlockVisuals : IDisposable
         }
 
         shaderMaterial.SetShaderParameter("glow_colors", glow);
-        return new BlockVisuals(textures, shaderMaterial);
+        return new BlockVisuals(textures, shaderMaterial, models);
     }
 
     /// <inheritdoc />
     public void Dispose()
     {
+        Models.Dispose();
         Material.Dispose();
         Textures.Dispose();
     }
 
-    private static Color FromRgba8(uint rgba) =>
+    internal static Color FromRgba8(uint rgba) =>
         new(((rgba >> 24) & 0xFF) / 255f, ((rgba >> 16) & 0xFF) / 255f, ((rgba >> 8) & 0xFF) / 255f, (rgba & 0xFF) / 255f);
 
     private static Image CreateLayer(BlockMaterialDef material)

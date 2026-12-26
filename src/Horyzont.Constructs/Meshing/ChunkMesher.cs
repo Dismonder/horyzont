@@ -16,6 +16,7 @@ public sealed class ChunkMesher
     private const byte KindEmpty = 0;
     private const byte KindCube = 1;
     private const byte KindShape = 2;
+    private const byte KindModel = 3; // drawn as a 3D model: no render faces, hides no neighbour face, collision as without the model
 
     // Faces in Face order (PosX, NegX, PosY, NegY, PosZ, NegZ). The in-plane axes (a, b) are chosen so that a x b is the
     // outward normal of every face, which makes (p0, p1, p2) counter-clockwise seen from outside.
@@ -121,6 +122,11 @@ public sealed class ChunkMesher
                     _kind[i] = KindEmpty;
                     _solid[i] = 0;
                     break;
+            }
+
+            if (info.Model is not null && _kind[i] != KindEmpty)
+            {
+                _kind[i] = KindModel;
             }
 
             _material[i] = info.MaterialId;
@@ -259,6 +265,12 @@ public sealed class ChunkMesher
                         output.AddLightCell(new CellPos((chunk.X << 4) + x, (chunk.Y << 4) + y, (chunk.Z << 4) + z));
                     }
 
+                    if (_kind[index] == KindModel)
+                    {
+                        EmitModel(cells, table, index, new Vector3(x, y, z), output);
+                        continue;
+                    }
+
                     if (_kind[index] != KindShape)
                     {
                         continue;
@@ -276,6 +288,64 @@ public sealed class ChunkMesher
                     }
                 }
             }
+        }
+    }
+
+    private static void EmitModel(ReadOnlySpan<uint> cells, BlockRenderTable table, int index, Vector3 cell, ChunkMeshData output)
+    {
+        var state = new BlockState(cells[index]);
+        ref readonly var info = ref table.Get(state.TypeId);
+
+        // Cubes are in the greedy collision pass, an open door has no collision; only a prefab shape adds its own triangles here.
+        if (info.Shape == BlockShape.Mesh && info.HasCollision && info.Mesh is { } mesh &&
+            !(info.OpenMesh is not null && state.FunctionState != 0))
+        {
+            EmitShapeCollision(mesh, state.Orientation, cell, output);
+        }
+
+        output.AddModel(new BlockModelInstance(
+            state.TypeId, PartOf(cells, index, state, in info), (byte)cell.X, (byte)cell.Y, (byte)cell.Z, state.Orientation, state.FunctionState));
+    }
+
+    private static BlockModelPart PartOf(ReadOnlySpan<uint> cells, int index, BlockState state, in BlockRenderInfo info)
+    {
+        if (info.Function != BlockFunctionKind.Door)
+        {
+            return BlockModelPart.Single;
+        }
+
+        // The door column runs along the block-local up; the border of the input holds the cells next to the chunk.
+        var up = (int)BlockOrientation.Up(state.Orientation);
+        var delta = (up & 1) == 0 ? AxisStride(up >> 1) : -AxisStride(up >> 1);
+        var above = Connects(cells[index + delta], state);
+        var below = Connects(cells[index - delta], state);
+        if (above)
+        {
+            return below ? BlockModelPart.Middle : BlockModelPart.Bottom;
+        }
+
+        return below ? BlockModelPart.Top : BlockModelPart.Single;
+    }
+
+    private static bool Connects(uint raw, BlockState state)
+    {
+        var other = new BlockState(raw);
+        return other.TypeId == state.TypeId && other.Orientation == state.Orientation && other.FunctionState == state.FunctionState;
+    }
+
+    // The same triangles, in the same order and with the same arithmetic as the collision of EmitShape, without a render surface.
+    private static void EmitShapeCollision(Content.ShapeMesh mesh, byte orientation, Vector3 cell, ChunkMeshData output)
+    {
+        var right = Normal(BlockOrientation.Right(orientation));
+        var up = Normal(BlockOrientation.Up(orientation));
+        var back = -Normal(BlockOrientation.Forward(orientation));
+        var positions = mesh.Positions;
+        var indices = mesh.Indices;
+        var center = cell + new Vector3(0.5f);
+        for (var i = 0; i < indices.Length; i++)
+        {
+            var c = positions[indices[i]] - new Vector3(0.5f);
+            output.AddCollisionVertex((right * c.X) + (up * c.Y) + (back * c.Z) + center);
         }
     }
 

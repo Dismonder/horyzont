@@ -487,7 +487,8 @@ public sealed partial class ConstructWorld : Node3D
         var points = entry.Collision ? prepared.Points ?? (prepared.HasCollisionFaces ? ChunkMeshUploader.CopyCollisionPoints(slot.Output) : null) : null;
 
         var hasMesh = _visuals is not null && prepared.HasMesh;
-        if (!hasMesh && points is null)
+        var hasModels = _visuals is not null && !slot.Output.Models.IsEmpty;
+        if (!hasMesh && !hasModels && points is null)
         {
             ApplyEmpty(key);
             return;
@@ -495,6 +496,7 @@ public sealed partial class ConstructWorld : Node3D
 
         var chunk = entry.Node.GetOrCreateChunk(key.Chunk);
         chunk.ApplyMesh(prepared.Cubes, prepared.Shapes, _visuals);
+        chunk.ApplyModels(slot.Output.Models, _table, _visuals?.Models);
         ReadLamps(slot, chunk);
         Timings.AddUpload(uploadStart);
         if (points is null)

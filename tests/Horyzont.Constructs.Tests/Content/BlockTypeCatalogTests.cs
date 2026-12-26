@@ -73,6 +73,40 @@ public sealed class BlockTypeCatalogTests
         Assert.True(missing.Def.HasCollision);
     }
 
+    private static string ModelBlock(string modelJson) =>
+        Block("{ \"key\": \"core:a\", \"shape\": \"cube\", \"mass\": 100, \"material\": \"stone\", \"model\": " + modelJson + " }");
+
+    [Fact]
+    public void Parse_Model_IsReadForCubesAndMeshes_AndMissingFieldGivesNull()
+    {
+        var catalog = Parse(Block(
+            """{ "key": "core:chest", "shape": "cube", "mass": 100, "material": "stone", "model": "chest_wood" }, """
+            + """{ "key": "core:bed", "shape": "mesh", "mesh": "builtin:slab", "mass": 100, "material": "stone", "model": "bed2" }, """
+            + """{ "key": "core:plain", "shape": "cube", "mass": 100, "material": "stone" }"""));
+
+        Assert.True(catalog.TryGet("core:chest", out var chest));
+        Assert.Equal("chest_wood", chest.Model);
+        Assert.True(catalog.TryGet("core:bed", out var bed));
+        Assert.Equal("bed2", bed.Model);
+        Assert.True(catalog.TryGet("core:plain", out var plain));
+        Assert.Null(plain.Model);
+        Assert.Null(catalog.Missing.Model);
+    }
+
+    [Theory]
+    [InlineData("\"Chest\"")]
+    [InlineData("\"chest-wood\"")]
+    [InlineData("\"chest.glb\"")]
+    [InlineData("\"a/b\"")]
+    [InlineData("\" chest\"")]
+    [InlineData("\"chest\\n\"")]
+    [InlineData("\"\"")]
+    [InlineData("5")]
+    [InlineData("true")]
+    [InlineData("null")]
+    [InlineData("[ \"chest\" ]")]
+    public void Parse_InvalidModel_IsRejectedWithItsPath(string modelJson) => AssertInvalid(ModelBlock(modelJson), "$.blocks[0].model");
+
     private static string FunctionBlock(string function) => Block(
         "{ \"key\": \"a:b\", \"shape\": \"cube\", \"mass\": 10, \"material\": \"stone\", \"function\": " + function + " }");
 
