@@ -191,7 +191,7 @@ def finish(g, colour, rough, metal, normal, *, wear_colour=None, wear_rough=0.45
 
 # ---------------------------------------------------------------- wood
 
-def wood(g, texture, tint, size_u=0.8, rough=(0.45, 0.72), strength=1.0, knots=True, worn=1.45, **weather):
+def wood(g, texture, tint, size_u=0.8, rough=(0.45, 0.72), strength=1.0, knots=True, worn=1.45, silver=0.35, **weather):
     size = (size_u, 0.8)
     base = g.image(texture + "_color", size)
     tone = g.step(g.grey(base), 0.02, 0.34)
@@ -208,14 +208,19 @@ def wood(g, texture, tint, size_u=0.8, rough=(0.45, 0.72), strength=1.0, knots=T
         cell = g.combine(g.mul(g.math("COSINE", angle), circle), g.mul(g.math("SINE", angle), circle), g.mul(v, 7.0))
         voronoi = g.node("ShaderNodeTexVoronoi", {"Vector": cell, "Scale": 1.0, "Randomness": 0.9})
         distance = g.add(voronoi.outputs[0], g.mul(g.sub(g.noise_uv(40.0, 40.0), 0.5), 0.12))
-        rare = g.math("LESS_THAN", g.split(voronoi.outputs[1])[0], 0.16)
+        rare = g.math("LESS_THAN", g.split(voronoi.outputs[1])[0], 0.24)
         heart = g.mul(g.step(distance, 0.28, 0.14), rare)
         ring = g.mul(g.step(distance, 0.46, 0.30), rare)
         colour = g.mix(g.mul(ring, 0.55), colour, (0.075, 0.035, 0.014, 1.0))
         colour = g.mix(g.mul(heart, 0.9), colour, (0.028, 0.013, 0.006, 1.0))
         height = g.sub(height, g.mul(heart, 0.6))
-    normal = g.bump(height, 0.0016, normal)
+    normal = g.bump(height, 0.0022, normal)
     roughness = g.step(g.image(texture + "_rough", size, non_colour=True), 0.2, 0.9, rough[0], rough[1])
+    # Weathered grey in broad patches, so that the wood does not read as new varnished plastic.
+    luma = g.grey(colour)
+    bleached = g.mul(g.step(g.noise(4.0, 5.0, rough=0.68, seed=127.0), 0.32, 0.72, 0.3, 1.0), silver)
+    colour = g.mix(bleached, colour, g.combine(g.mul(luma, 1.14), g.mul(luma, 1.03), g.mul(luma, 0.86)))
+    roughness = g.add(roughness, g.mul(bleached, 0.16))
     wear_colour = g.scale_colour(colour, worn)
     return finish(g, colour, roughness, 0.0, normal, wear_colour=wear_colour, wear_rough=0.62, **weather)
 
@@ -226,7 +231,7 @@ def wood_end(g):
     dv = g.sub(g.math("PINGPONG", g.add(v, 0.053), 0.15), -0.02)
     radius = g.add(g.math("SQRT", g.add(g.mul(du, du), g.mul(dv, dv))), g.mul(g.sub(g.noise_uv(28.0, 28.0), 0.5), 0.012))
     rings = g.math("SINE", g.mul(radius, TAU / 0.0085))
-    colour = g.mix(g.step(rings, 0.1, 0.9), lin("#7d5533"), lin("#43281a"))
+    colour = g.mix(g.step(rings, 0.1, 0.9), lin("#7c634a"), lin("#46362a"))
     cracks = g.step(g.noise_uv(160.0, 14.0, 2.0), 0.66, 0.74)
     colour = g.mix(cracks, colour, (0.012, 0.007, 0.004, 1.0))
     normal = g.bump(g.sub(g.mul(rings, -0.3), cracks), 0.0012)
@@ -275,7 +280,7 @@ def paint(g, hex_colour, chips=1.0):
     metal = 0.0
 
     # Chips down to steel: along the edges and where the source texture is chipped, gated by broad noise.
-    edge = g.math("MAXIMUM", g.mul(g.attr("edge"), 0.7), g.convexity(0.018))
+    edge = g.math("MAXIMUM", g.mul(g.attr("edge"), 0.6), g.convexity(0.012))
     edge = g.add(edge, g.mul(g.sub(g.noise(34.0, 6.0, rough=0.7, seed=53.0), 0.5), 2.6))
     at_edge = g.mul(g.step(edge, 0.5, 0.68), g.step(g.noise(5.5, 2.0, seed=57.0), 0.36, 0.6, 0.0, 1.0))
     spots = g.mul(g.step(g.grey(source), 0.34, 0.2), g.step(g.noise(3.5, 2.0, seed=59.0), 0.52, 0.66))
@@ -296,8 +301,8 @@ def paint(g, hex_colour, chips=1.0):
     scratch = g.mul(g.clamp(scratch), chips)
 
     primer = g.mul(g.step(g.add(edge, spots), 0.3, 0.55), g.step(g.noise(5.5, 2.0, seed=57.0), 0.34, 0.58), chips)
-    colour = g.mix(g.mul(primer, 0.8), colour, (0.16, 0.055, 0.028, 1.0))
-    steel = g.mix(g.step(g.noise(24.0, 4.0, seed=79.0), 0.4, 0.65), (0.24, 0.225, 0.21, 1.0), (0.09, 0.05, 0.03, 1.0))
+    colour = g.mix(g.mul(primer, 0.7), colour, (0.085, 0.062, 0.048, 1.0))
+    steel = g.mix(g.step(g.noise(24.0, 4.0, seed=79.0), 0.5, 0.74), (0.33, 0.32, 0.30, 1.0), (0.11, 0.085, 0.065, 1.0))
     colour = g.mix(chip, colour, steel)
     rough = g.fmix(chip, rough, 0.42)
     metal = g.fmix(chip, metal, 0.9)
@@ -310,8 +315,8 @@ def paint(g, hex_colour, chips=1.0):
                                                             g.mul(g.split(g.position())[1], 46.0),
                                                             g.mul(g.split(g.position())[2], 5.0)), "Scale": 1.0,
                                         "Detail": 4.0}).outputs[0]
-    bleed = g.mul(g.step(run, 0.56, 0.72), g.step(g.noise(4.5, 3.0, seed=83.0), 0.48, 0.66), 0.55 * chips)
-    colour = g.mix(bleed, colour, (0.13, 0.045, 0.012, 1.0))
+    bleed = g.mul(g.step(run, 0.56, 0.72), g.step(g.noise(4.5, 3.0, seed=83.0), 0.48, 0.66), 0.45 * chips)
+    colour = g.mix(bleed, colour, (0.095, 0.048, 0.022, 1.0))
     rough = g.fmix(bleed, rough, 0.75)
 
     normal = g.normal_map("PaintedMetal012_normal", size, 0.25)
@@ -328,7 +333,8 @@ def rubber(g):
 
 # ---------------------------------------------------------------- cloth
 
-def cloth(g, texture, size, hex_colour, mean, contrast, rough, strength=1.0, stripes=None, stitch=True, **weather):
+def cloth(g, texture, size, hex_colour, mean, contrast, rough, strength=1.0, stripes=None, stitch=True, creases=1.0,
+          fade=0.08, **weather):
     """Weave from the source luminance, dyed. `stripes` = (axis, period, width, colour)."""
     base = g.image(texture + "_color", size)
     weave = g.add(1.0, g.mul(g.sub(g.math("DIVIDE", g.grey(base), mean), 1.0), contrast))
@@ -336,6 +342,9 @@ def cloth(g, texture, size, hex_colour, mean, contrast, rough, strength=1.0, str
     u, v = g.split(g.uv())[:2]
     normal = g.normal_map(texture + "_normal", size, strength)
     height = g.mul(g.noise(24.0, 3.0, seed=97.0), 0.6)
+    fold = g.step(g.noise(7.0, 2.0, stretch=(1.0, 2.6, 1.0), seed=131.0), 0.4, 0.62)
+    height = g.add(height, g.mul(fold, creases))
+    colour = g.scale_colour(colour, g.step(g.noise(4.5, 4.0, rough=0.65, seed=137.0), 0.3, 0.7, 1.0 - fade, 1.0 + fade))
     if stripes:
         axis, period, width, stripe_colour = stripes
         phase = g.math("FRACT", g.math("DIVIDE", u if axis == 0 else v, period))
@@ -359,14 +368,14 @@ def cloth(g, texture, size, hex_colour, mean, contrast, rough, strength=1.0, str
 
 def glass(g):
     cloud = g.noise(5.0, 6.0, rough=0.65, seed=103.0)
-    colour = g.mix(g.step(cloud, 0.3, 0.72), lin("#cfc8b4"), lin("#efe9d8"))
+    colour = g.mix(g.step(cloud, 0.3, 0.72), lin("#dfcc9f"), lin("#f3e7c4"))
     smear = g.step(g.noise(26.0, 5.0, stretch=(1.0, 1.0, 0.25), seed=107.0), 0.52, 0.72)
-    colour = g.mix(g.mul(smear, 0.45), colour, lin("#a89d84"))
+    colour = g.mix(g.mul(smear, 0.25), colour, lin("#b4a176"))
     z = g.split(g.position())[2]
     soot = g.mul(g.add(g.step(z, -0.14, -0.37), g.step(z, 0.12, 0.31)), g.step(g.noise(18.0, 5.0, seed=109.0), 0.3, 0.7, 0.4, 1.0))
     colour = g.mix(g.clamp(g.mul(soot, 0.85)), colour, lin("#6d5f45"))
     rough = g.add(0.12, g.mul(smear, 0.3), g.mul(soot, 0.35))
-    normal = g.bump(g.noise(9.0, 1.0, seed=113.0), 0.004)
+    normal = g.bump(g.noise(9.0, 1.0, seed=113.0), 0.0012)
     return colour, g.clamp(rough), 0.0, normal
 
 
@@ -376,25 +385,27 @@ def dark(g):
 
 MATERIALS = {
     "dark": dark,
-    "wood": lambda g: wood(g, "Wood049", lin("#e7c49c"), rough=(0.48, 0.74)),
+    "wood": lambda g: wood(g, "Wood049", lin("#dcc4a4"), rough=(0.56, 0.8), silver=0.55),
     "wood_end": wood_end,
-    "wood_dark": lambda g: wood(g, "Wood062", lin("#c9a080"), rough=(0.45, 0.68), knots=False, worn=1.8),
-    "wood_bed": lambda g: wood(g, "Wood049", lin("#c98f66"), rough=(0.32, 0.55), worn=1.5, dirt=0.6),
-    "wood_door": lambda g: wood(g, "Wood049", lin("#d9a878"), size_u=1.0, rough=(0.45, 0.7), dirt=0.85),
-    "wood_frame": lambda g: wood(g, "Wood062", lin("#e8c4a0"), size_u=1.0, rough=(0.55, 0.8), knots=False),
+    "wood_dark": lambda g: wood(g, "Wood062", lin("#c2a68c"), rough=(0.55, 0.76), knots=False, worn=1.8, silver=0.4),
+    "wood_bed": lambda g: wood(g, "Wood049", lin("#c29874"), rough=(0.4, 0.64), worn=1.5, dirt=0.6, silver=0.2),
+    "wood_door": lambda g: wood(g, "Wood049", lin("#d2b291"), size_u=1.0, rough=(0.54, 0.8), dirt=0.85, silver=0.55),
+    "wood_frame": lambda g: wood(g, "Wood062", lin("#dcc2a4"), size_u=1.0, rough=(0.6, 0.84), knots=False, silver=0.45),
     "iron": iron,
     "brass": lambda g: bare_metal(g, (0.45, 0.29, 0.10, 1.0), 0.34, (0.72, 0.53, 0.24, 1.0)),
     "steel": lambda g: bare_metal(g, (0.34, 0.33, 0.31, 1.0), 0.36, (0.55, 0.54, 0.51, 1.0), (0.07, 0.04, 0.025, 1.0)),
-    "paint": lambda g: paint(g, "#4f737b"),
-    "paint_dark": lambda g: paint(g, "#3a474f"),
+    "paint": lambda g: paint(g, "#55737a"),
+    "paint_dark": lambda g: paint(g, "#3a474f", chips=0.75),
     "paint_lamp": lambda g: paint(g, "#3f4a43", chips=0.85),
     "accent": lambda g: paint(g, "#c4862f", chips=1.2),
     "rubber": rubber,
-    "ticking": lambda g: cloth(g, "rough_linen", (0.3, 0.3), "#cfc4ae", 0.34, 0.9, 0.9, stripes=(0, 0.052, 0.16, lin("#46506a")),
+    "ticking": lambda g: cloth(g, "rough_linen", (0.3, 0.3), "#c1b69f", 0.34, 0.9, 0.9, stripes=(0, 0.052, 0.16, lin("#46506a")),
                                stitch=False, dirt=0.6),
-    "blanket": lambda g: cloth(g, "poly_wool_herringbone", (0.14, 0.143), "#9a362b", 0.19, 0.85, 0.94, strength=1.4,
-                               stripes=(1, 0.62, 0.055, lin("#d0ad78")), dirt=0.5, dust=0.2, variation=0.04),
-    "linen": lambda g: cloth(g, "rough_linen", (0.26, 0.26), "#d8d0bd", 0.34, 0.8, 0.88, dirt=0.55, dust=0.25, variation=0.05),
+    "blanket": lambda g: cloth(g, "poly_wool_herringbone", (0.14, 0.143), "#7b3428", 0.19, 1.2, 0.94, strength=2.0,
+                               stripes=(1, 0.62, 0.055, lin("#b89a6e")), creases=1.4, fade=0.16, dirt=0.65, dust=0.3,
+                               variation=0.04),
+    "linen": lambda g: cloth(g, "rough_linen", (0.26, 0.26), "#c3bba8", 0.34, 1.1, 0.9, strength=1.5, creases=2.0, dirt=0.65,
+                             dust=0.3, variation=0.05),
     "glass": glass,
 }
 

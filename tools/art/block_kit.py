@@ -78,7 +78,7 @@ def smooth_normals(part):
 
 def box(x, y, z, chamfer, mat, key, grain=None, end_mat=None, hidden=(), prio=1.0, low=(), flush=()):
     """Chamfered box from ranges. Faces are named '+x', '-x', ... ; `hidden` faces go to the dark chart, `low` to half density.
-    Edges against a `flush` face are not chamfered, so that a mirrored half can continue the surface."""
+    Edges against a `flush` face are not chamfered and that face is left open, so that a mirrored half can continue the surface."""
     lo, hi = Vector((x[0], y[0], z[0])), Vector((x[1], y[1], z[1]))
     centre, h = (lo + hi) / 2, (hi - lo) / 2
     c = min(chamfer, min(h) * 0.9)
@@ -124,7 +124,11 @@ def box(x, y, z, chamfer, mat, key, grain=None, end_mat=None, hidden=(), prio=1.
         material = end_mat if end_mat and grain == axis else mat
         return uvs, f"{key}:{name}", material, prio * (0.55 if name in low else 1.0)
 
+    open_planes = [(axis, centre[axis] + sign * h[axis]) for axis, sign in dirs if label[axis, sign] in flush]
+
     def face(ids, owner, edge):
+        if any(all(abs(part.v[i][axis] - at) < 1e-6 for i in ids) for axis, at in open_planes):
+            return
         uvs, name, material, p = chart(owner, ids)
         part.poly(ids, uvs, name, material, edge, p)
 
@@ -335,7 +339,8 @@ def lathe(centre, profile, segments, mat, key, direction=(0, 0, 1), prio=1.0, tu
             ids, uvs = [], []
             for p, n, a, vv in ((p0, n0, a0, v), (p0, n0, a1, v), (p1, n1, a1, v + length), (p1, n1, a0, v + length)):
                 ids.append(part.vert((p.x * math.cos(a), p.x * math.sin(a), p.y), (n.x * math.cos(a), n.x * math.sin(a), n.y)))
-                uvs.append((p.x * math.cos(a) + rmax, p.x * math.sin(a) + rmax) if flat else ((a - start) * rmax, vv))
+                turn = a - start  # charts are shared between turned pieces, so UVs count from the start of the piece
+                uvs.append((p.x * math.cos(turn) + rmax, p.x * math.sin(turn) + rmax) if flat else (turn * rmax, vv))
             part.poly(ids, uvs, f"{key}:{group}", mat, 0.0, prio)
         v += length
     matrix = Matrix.Translation(centre) @ Vector((0, 0, 1)).rotation_difference(Vector(direction).normalized()).to_matrix().to_4x4()

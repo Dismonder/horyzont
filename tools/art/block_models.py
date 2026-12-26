@@ -187,7 +187,7 @@ def bake(items, atlas, args):
             material.use(pass_name, images[image_name])
         scene.cycles.samples = max(samples, 4)
         bpy.ops.object.bake(type=kind, margin=16, use_clear=False)
-        write_png(images[image_name], os.path.join(args.out, image_name + ".png"), 1 if pass_name == "normal" else 2)
+        write_png(images[image_name], os.path.join(args.out, image_name + ".png"), {"albedo": 3, "orm": 4, "normal": 2}[pass_name])
         print("BAKED", image_name, flush=True)
 
 
@@ -547,17 +547,19 @@ class Studio:
                                 material.node_tree.links.new(tint.outputs[0], bsdf.inputs["Emission Color"])
                         bsdf.inputs["Emission Strength"].default_value = strength
         if mode == "night":
-            self.background.inputs["Color"].default_value = (0.012, 0.02, 0.04, 1)
+            self.background.inputs["Color"].default_value = (0.03, 0.05, 0.095, 1)
             self.background.inputs["Strength"].default_value = 1.0
-            self.light("SUN", (-3, -2, 4), 0.08, (0.55, 0.68, 1.0))
+            self.light("SUN", (-3, -2, 4), 0.3, (0.55, 0.68, 1.0))
             if lamp_at is not None:
-                self.light("POINT", lamp_at, 45.0, LAMP_COLOUR, size=0.15)
+                self.light("POINT", lamp_at, 110.0, LAMP_COLOUR, size=0.15)
             else:
-                self.light("POINT", (1.25, -0.95, 0.75), 38.0, LAMP_COLOUR, size=0.12)
+                self.light("POINT", (1.25, -0.95, 0.75), 85.0, LAMP_COLOUR, size=0.12)
         elif mode == "day":
             tree.links.new(self.sky.outputs[0], self.background.inputs["Color"])
             self.background.inputs["Strength"].default_value = 0.85
-            self.light("SUN", (-2.2, -3.0, 3.5), 2.2, (1.0, 0.93, 0.82))
+            # The sun keeps its angle to the camera, so that the side and back views are not in shade.
+            turn = Matrix.Rotation(math.atan2(position[0] - target[0], target[1] - position[1]), 3, "Z")
+            self.light("SUN", turn @ Vector((-2.2, -3.0, 3.5)), 2.2, (1.0, 0.93, 0.82))
         else:
             self.background.inputs["Color"].default_value = (0.6, 0.6, 0.6, 1)
             self.background.inputs["Strength"].default_value = 1.0
@@ -612,7 +614,7 @@ def preview(args):
     studio.load("door_wood", ["closed_bottom"], at=(1.35, 0.1, 0))
     studio.load("door_wood", ["closed_top"], at=(1.35, 0.1, 1))
     studio.load("lamp", at=(2.6, 0, 0))
-    studio.shot("group_day", (0.9, -5.4, 1.2), (0.05, 0, 0.05), 40, size=(1600, 900), glow=True)
+    studio.shot("group_day", (0.9, -6.9, 1.5), (0.05, 0, 0.16), 37, size=(1600, 900), glow=True)
 
 
 # ---------------------------------------------------------------- main

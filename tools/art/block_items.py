@@ -66,13 +66,14 @@ def chest_wood():
     out += four([foot])
 
     # Mouldings: body rim, then the lid's lower rim; the dark core between them reads as the lid seam.
-    for name, z in (("rim", (0.118, 0.165)), ("lidrim", (0.173, 0.218))):
-        long_ = box((-0.473, 0.473), (-0.473, -0.428), z, 0.009, "wood_dark", k + name, grain=X, end_mat="wood_end", hidden=("+y",))
-        short = box((0.428, 0.473), (-0.428, 0.428), z, 0.009, "wood_dark", k + name + "s", grain=Y, hidden=("-x", "-y", "+y"))
+    for name, z, mat in (("rim", (0.118, 0.165), "wood_dark"), ("lidrim", (0.173, 0.218), "iron")):
+        long_ = box((-0.473, 0.473), (-0.473, -0.428), z, 0.009, mat, k + name, grain=X,
+                    end_mat="wood_end" if mat == "wood_dark" else None, hidden=("+y",))
+        short = box((0.428, 0.473), (-0.428, 0.428), z, 0.009, mat, k + name + "s", grain=Y, hidden=("-x", "-y", "+y"))
         out += both([long_]) + both([short])
 
     # Lid: a lip board, six boards along the arch and two gable boards.
-    lip = box((-0.432, 0.432), (-0.463, -0.42), (0.217, 0.272), 0.007, "wood", k + "lip", grain=X, hidden=("+y", "-x", "+x"))
+    lip = box((-0.430, 0.430), (-0.463, -0.42), (0.217, 0.272), 0.007, "wood", k + "lip", grain=X, hidden=("+y", "-x", "+x"))
     out += both([lip])
     for i in range(6):
         a0 = -LID_HALF_ANGLE + i * LID_HALF_ANGLE / 3 + 0.003
@@ -80,8 +81,9 @@ def chest_wood():
         angles = [a1 + (a0 - a1) * j / 3 for j in range(4)]
         ring = [lid_point(a, LID_RADIUS) for a in angles] + [lid_point(a, LID_RADIUS - 0.045) for a in reversed(angles)]
         groups = ["top"] * 3 + ["end1"] + ["under"] * 3 + ["end0"]
-        out.append(sweep([(-0.432, 0, 0), (0.432, 0, 0)], polygon_section(ring, 0.006, groups), "wood", f"{k}lid{i}",
-                         hidden=("under", "end0", "end1", "cap")))
+        board = sweep([(-0.432, 0, 0), (0.432, 0, 0)], polygon_section(ring, 0.006, groups), "wood", f"{k}lid{i}",
+                      hidden=("under", "end0", "end1", "cap"))
+        out.append(rechart(board, {f"lid{i}:top": f"{k}lid{min(i, 5 - i)}:top"}))  # the back shares the texels of the front
     gable = [(-0.463, 0.217), (0.463, 0.217), (0.463, 0.27)]
     gable += [lid_point(LID_HALF_ANGLE - LID_HALF_ANGLE * 2 * j / 10, LID_RADIUS - 0.006) for j in range(1, 10)]
     gable += [(-0.463, 0.27)]
@@ -89,16 +91,27 @@ def chest_wood():
                         hidden=("cap0",))
     out += both([gable_board])
 
+    # Iron arcs over the joint of the lid boards and the gables.
+    for sx in (-1, 1):
+        x = sx * 0.449
+        path = [(x, -0.469, 0.218), (x, -0.469, 0.262)]
+        path += [(x, *lid_point(-LID_HALF_ANGLE + LID_HALF_ANGLE * 2 * j / 12, LID_RADIUS + 0.003)) for j in range(13)]
+        path += [(x, 0.469, 0.262), (x, 0.469, 0.218)]
+        out.append(sweep(path, rect_section(0.014, 0.048, 0.004), "iron", k + "lidedge", up=(1, 0, 0), hidden=("-a",)))
+        for a in (-0.66, 0.66):
+            y, z = lid_point(a, LID_RADIUS + 0.0098)
+            out.append(rivet((x, y, z), (0, math.sin(a), math.cos(a)), 0.012, "iron", k + "rivet"))
+
     # Iron bands.
     for x in (-0.27, 0.27):
         body = box((x - 0.035, x + 0.035), (-0.476, -0.461), (-0.44, 0.165), 0.004, "iron", k + "band", grain=Z, hidden=("+y",))
         out += both([body])
         radius = LID_RADIUS + 0.004
         path = [(x, -0.469, 0.176), (x, -0.469, 0.262)]
-        path += [(x, *lid_point(-LID_HALF_ANGLE + LID_HALF_ANGLE * 2 * j / 14, radius)) for j in range(15)]
+        path += [(x, *lid_point(-LID_HALF_ANGLE + LID_HALF_ANGLE * 2 * j / 12, radius)) for j in range(13)]
         path += [(x, 0.469, 0.262), (x, 0.469, 0.176)]
         out.append(sweep(path, rect_section(0.014, 0.07, 0.004), "iron", k + "lidband", up=(1, 0, 0), hidden=("-a",)))
-        for z in (-0.40, -0.25, -0.10, 0.05, 0.142):
+        for z in (-0.40, -0.22, -0.04, 0.13):
             out += both([rivet((x, -0.476, z), FRONT, 0.014, "iron", k + "rivet")])
         for a in (-0.62, -0.31, 0.0, 0.31, 0.62):
             y, z = lid_point(a, LID_RADIUS + 0.0108)
@@ -106,11 +119,11 @@ def chest_wood():
         out += both([rivet((x, -0.476, 0.235), FRONT, 0.014, "iron", k + "rivet")])
 
     # Corner irons with nail heads, low and on the lid.
-    for name, z in (("corner", (-0.441, -0.345)), ("lidcorner", (0.176, 0.252))):
-        plates = [box((0.372, 0.481), (-0.481, -0.473), z, 0.003, "iron", k + name, hidden=("+y",)),
-                  box((0.473, 0.481), (-0.473, -0.372), z, 0.003, "iron", k + name + "s", hidden=("-x",)),
-                  rivet((0.405, -0.481, (z[0] + z[1]) / 2), FRONT, 0.010, "iron", k + "rivet"),
-                  rivet((0.481, -0.405, (z[0] + z[1]) / 2), (1, 0, 0), 0.010, "iron", k + "rivet")]
+    for name, z in (("corner", (-0.441, -0.318)), ("lidcorner", (0.176, 0.272))):
+        plates = [box((0.335, 0.481), (-0.481, -0.473), z, 0.003, "iron", k + name, hidden=("+y",)),
+                  box((0.473, 0.481), (-0.473, -0.335), z, 0.003, "iron", k + name + "s", hidden=("-x",))]
+        plates += [rivet((0.365, -0.481, (z[0] + z[1]) / 2), FRONT, 0.011, "iron", k + "rivet"),
+                   rivet((0.481, -0.365, (z[0] + z[1]) / 2), (1, 0, 0), 0.011, "iron", k + "rivet")]
         out += four(plates)
 
     # Hasp and lock on the front.
@@ -254,8 +267,10 @@ def bed():
         return edge + radius, radius + (d - arc)
 
     def folds(x, y):
-        return (0.006 * math.sin(9.0 * x + 4.0 * y) * math.sin(5.0 * y - 2.0 * x + 1.3)
-                + 0.004 * math.sin(17.0 * y + 3.0 * x) + 0.008 * math.exp(-((y - 0.35 * x + 0.12) / 0.045) ** 2))
+        wave = (0.008 * math.sin(9.0 * x + 4.0 * y) * math.sin(5.0 * y - 2.0 * x + 1.3)
+                + 0.005 * math.sin(17.0 * y + 3.0 * x))
+        return (max(wave, -0.004) + 0.016 * math.exp(-((y - 0.35 * x + 0.12) / 0.05) ** 2)
+                + 0.012 * math.exp(-((y + 0.5 * x + 0.27) / 0.045) ** 2))
 
     def blanket(s, t):
         across = (s - 0.5) * 2 * 0.53
@@ -264,6 +279,13 @@ def bed():
         reach_y, drop_y = drape(max(-along, 0.0), 0.388, 0.045)
         x = math.copysign(reach_x, across)
         y = along if along > 0 else -reach_y
+        over_x, over_y = abs(across) - 0.385, -along - 0.388
+        if over_x > 0 and over_y > 0:  # the corner hangs as one round flap instead of folding through itself
+            d = math.hypot(over_x, over_y)
+            reach, drop_x = drape(d, 0.0, 0.045)
+            drop_y = drop_x
+            x = math.copysign(0.385 + reach * over_x / d, across)
+            y = -(0.388 + reach * over_y / d)
         drop = max(drop_x, drop_y)
         wave = 0.012 * math.sin(14 * y + 2 * x) * min(drop_x * 12, 1.0) + 0.012 * math.sin(15 * x) * min(drop_y * 12, 1.0)
         x += math.copysign(max(wave, -0.004) if drop_x > 0.03 else 0.0, across)
@@ -312,13 +334,18 @@ def rechart(part, mapping):
     return part
 
 
-def lintel(x, z):
+def mirrored(parts):
+    """The parts and their mirror images across the doorway (front to back)."""
+    return parts + [p.transformed(Matrix.Scale(-1, 4, (0, 1, 0))) for p in parts]
+
+
+def lintel(x0, x1, z):
     """Five planks between the front and the back beam, textured with the leaf boards."""
     out = []
     for i in range(5):
         y0 = -0.398 + i * 0.1592
-        plank = lying(-x, x, (y0, y0 + 0.1592), z, 0.004, "wood_frame", "door/lintel", hidden=("+a", "-a"))
-        out.append(rechart(plank, {":+b": f"door/board{i}:-b", ":-b": f"door/board{i}:-b"}))
+        plank = lying(x0, x1, (y0, y0 + 0.1592), z, 0.004, "wood_frame", "door/lintel", hidden=("+a", "-a"))
+        out.append(rechart(plank, {":+b": "door/side", ":-b": "door/side"}))
     return out
 
 
@@ -339,27 +366,27 @@ def door_closed(bottom_end, top_end):
     for sx in (-1, 1):
         inner, outer = ("+a", "-a") if sx < 0 else ("-a", "+a")
         jamb = upright(span(sx, JAMB, 0.5), (-0.5, -0.398), z0, z1, 0.008, "wood_frame", k + "jamb", ends, low=(outer,))
-        stop = upright(span(sx, JAMB - 0.016, JAMB + 0.004), (-FACE - 0.034, -FACE + 0.004), z0, z1, 0.006, "wood_dark",
-                       k + "stop", ends, hidden=(outer,))
+        stop = upright(span(sx, JAMB - 0.016, JAMB + 0.004), (-FACE - 0.034, -FACE + 0.004), z0 + 0.001 * bottom_end,
+                       z1 - 0.001 * top_end, 0.006, "wood_dark", k + "stop", ends, hidden=(outer,))
         if sx > 0:  # the right jamb is the left one mirrored: same texels
             jamb = rechart(jamb, {"jamb:-a": k + "jamb:+a", "jamb:+a": k + "jamb:-a"})
             stop = rechart(stop, {"stop:-a": k + "stop:+a"})
         reveals += [jamb, stop]
         for i in range(5):
-            y0 = -0.4 + i * 0.16
-            core = upright(span(sx, JAMB + 0.007, 0.4997), (y0, y0 + 0.16), z0, z1, 0.0, "wood_frame", k + "core", ends,
+            y0 = -0.398 + i * 0.1592
+            core = upright(span(sx, JAMB + 0.007, 0.4997), (y0, y0 + 0.1592), z0, z1, 0.0, "wood_frame", k + "core", ends,
                            hidden=(inner, "-b", "+b"))
-            out.append(rechart(core, {":" + outer: f"{k}board{i}:-b"}))
+            out.append(rechart(core, {":" + outer: k + "side"}))
     out += both(reveals)
 
     for sy, side in ((-1, "F"), (1, "B")):
         strap = box((-JAMB + 0.004, 0.31), span(sy, FACE - 0.003, FACE + 0.011), (-0.036, 0.036), 0.004, "iron", k + "strap",
                     hidden=("+y" if sy < 0 else "-y",))
         out.append(rechart(strap, {":+y": k + "strap:-y"}))
-        out.append(lathe((0.31, sy * (FACE - 0.003), 0.0), [(0.052, 0.0), (0.050, 0.012), (0.040, 0.014), (0.0, 0.014)], 16,
+        out.append(lathe((0.31, sy * (FACE - 0.004), 0.0), [(0.052, 0.0), (0.050, 0.015), (0.040, 0.017), (0.0, 0.017)], 16,
                          "iron", k + "strapend", direction=(0, sy, 0)))
         for x in (-0.34, -0.19, -0.04, 0.11, 0.31):
-            out.append(rivet((x, sy * (FACE + (0.014 if x > 0.3 else 0.011)), 0.0), (0, sy, 0), 0.015, "iron", k + "rivet", 6))
+            out.append(rivet((x, sy * (FACE + (0.013 if x > 0.3 else 0.011)), 0.0), (0, sy, 0), 0.015, "iron", k + "rivet", 6))
         out.append(rod((-JAMB + 0.016, sy * (FACE + 0.012), -0.062), (-JAMB + 0.016, sy * (FACE + 0.012), 0.062), 0.017, "iron",
                        k + "knuckle"))
         for z in (-0.42, 0.42):
@@ -368,11 +395,10 @@ def door_closed(bottom_end, top_end):
                 out.append(rivet((x, sy * FACE, z), (0, sy, 0), 0.008, "iron", k + "nail", 6))
 
     if top_end:
-        out += both([lying(-JAMB - 0.002, JAMB + 0.002, (-0.5, -0.398), (0.428, 0.4998), 0.008, "wood_frame", k + "header",
-                           low=("+b",))])
-        out += lintel(JAMB + 0.002, (0.436, 0.4997))
+        out += both([lying(-JAMB, JAMB, (-0.5, -0.398), (0.428, 0.498), 0.008, "wood_frame", k + "header", low=("+b",))])
+        out += lintel(-JAMB, JAMB, (0.436, 0.4978))
     if bottom_end:
-        out += both([lying(-JAMB - 0.002, JAMB + 0.002, (-0.497, -0.398), (-0.4998, -0.462), 0.010, "iron", k + "sill",
+        out += both([lying(-JAMB, JAMB, (-0.497, -0.398), (-0.498, -0.462), 0.010, "iron", k + "sill",
                            low=("-b",))])
         out.append(box((-JAMB, JAMB), (-0.398, 0.398), (-0.4997, -0.49), 0.0, "dark", k + "sillcore", hidden="all"))
         for sy, side in ((-1, "F"), (1, "B")):
@@ -382,7 +408,7 @@ def door_closed(bottom_end, top_end):
             out += [rivet((x, sy * (FACE + 0.006), z), (0, sy, 0), 0.010, "iron", k + "nail", 6)
                     for x in (-0.37, -0.185, 0.0, 0.185, 0.37) for z in (-0.437, -0.377)]
         # Handle at hand height: in the upper half of the bottom part, in the middle of a single door.
-        z = 0.02 if top_end else 0.30
+        z = 0.19 if top_end else 0.30  # above the strap
         for sy, side in ((-1, "F"), (1, "B")):
             grip_plate = box((0.27, 0.35), span(sy, FACE - 0.003, FACE + 0.010), (z - 0.125, z + 0.125), 0.005, "iron",
                              k + "plate", hidden=("+y" if sy < 0 else "-y",))
@@ -413,7 +439,7 @@ def door_open(bottom_end, top_end):
         y0 = -0.5 + i * 0.2
         board = upright((0.462, 0.4998), (y0, y0 + 0.2), z0, z1, 0.006, "wood_door", f"{k}board{i}", (bottom_end, top_end),
                         hidden=("+b" if i < 4 else "", "-b" if i > 0 else ""))
-        out.append(rechart(board, {":+a": f"{k}board{i}:-b", ":-a": f"{k}board{i}:-b", ":+b": k + "edge", ":-b": k + "edge"}))
+        out.append(rechart(board, {":+a": k + "side", ":-a": k + "side", ":+b": k + "edge", ":-b": k + "edge"}))
 
     for sx, x in ((1, face_x), (-1, back_x)):
         rng = (x - 0.003, x + 0.011) if sx > 0 else (x - 0.011, x + 0.003)
@@ -427,8 +453,8 @@ def door_open(bottom_end, top_end):
         kick = box((face_x - 0.003, face_x + 0.006), (-0.445, 0.445), (-0.462, -0.352), 0.003, "steel", k + "okick",
                    hidden=("-x",))
         out.append(rechart(kick, {":+x": k + "kick:-y"}))
-        out += both([lying(-0.4998, 0.4998, (-0.4997, -0.398), (-0.4998, -0.466), 0.006, "iron", k + "sill", low=("-b",))])
-        z = 0.02 if top_end else 0.30
+        out += mirrored([lying(-0.4998, 0.463, (-0.4997, -0.398), (-0.498, -0.466), 0.006, "iron", k + "sill", low=("-b",))])
+        z = 0.19 if top_end else 0.30
         grip_plate = box((face_x - 0.003, face_x + 0.008), (-0.35, -0.27), (z - 0.125, z + 0.125), 0.004, "iron", k + "oplate",
                          hidden=("-x",))
         out.append(rechart(grip_plate, {":+x": k + "plate:-y"}))
@@ -436,8 +462,8 @@ def door_open(bottom_end, top_end):
                 (face_x + 0.006, -0.31, z + 0.082)]
         out.append(sweep(path, circle_section(0.0058, 8), "iron", k + "ogrip", up=(0, 1, 0), cap_chamfer=0.002))
     if top_end:
-        out += both([lying(-0.4998, 0.4998, (-0.4998, -0.398), (0.466, 0.4998), 0.006, "wood_frame", k + "header", low=("+b",))])
-        out += lintel(0.4998, (0.47, 0.4997))
+        out += mirrored([lying(-0.4998, 0.463, (-0.4998, -0.398), (0.466, 0.498), 0.006, "wood_frame", k + "header", low=("+b",))])
+        out += lintel(-0.4998, 0.463, (0.47, 0.4978))
     return out
 
 
@@ -502,6 +528,8 @@ def lamp():
     out += quarters(0.434, [(0.165, 0.0), (0.165, 0.024), (0.195, 0.028), (0.19, 0.040), (0.075, 0.052), (0.0, 0.054)], 8,
                     "paint_lamp", k + "cap")
     out += quarters(0.30, [(0.232, 0.0), (0.245, 0.006), (0.335, 0.008)], 10, "brass", k + "collar", prio=0.4)
+    out += [bolt((0.417 * math.cos(q * math.pi / 2), 0.417 * math.sin(q * math.pi / 2), -0.4252), (0, 0, 1), 0.014, "brass",
+                 k + "bolt") for q in range(4)]
     for i in range(12):
         a = math.tau * i / 12
         slot = box((0.163, 0.168), (-0.018, 0.018), (0.438, 0.452), 0.002, "dark", k + "vent")
