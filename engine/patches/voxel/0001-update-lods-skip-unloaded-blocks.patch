@@ -1,0 +1,40 @@
+Subject: Do not abort in update_lods when an edited block is gone
+
+VoxelLodTerrain queues the positions of edited LOD0 blocks and downscales them
+in the next update. VoxelLodTerrain::reset_maps() (called when the stream,
+generator, LOD count or format changes) drops all data blocks but keeps that
+queue, so an edit followed by such a change in the same frame ends the process:
+
+  ERROR: Condition "data_block == nullptr" is true. Continuing.
+  FATAL: Assertion failed: "src_block != nullptr" is false.
+
+Skip positions whose block is gone, at every LOD.
+
+diff --git a/storage/voxel_data.cpp b/storage/voxel_data.cpp
+index 61e20f2..ae178eb 100644
+--- a/storage/voxel_data.cpp
++++ b/storage/voxel_data.cpp
+@@ -845,7 +845,10 @@ void VoxelData::update_lods(Span<const Vector3i> modified_lod0_blocks, StdVector
+ 
+ 		for (const Vector3i data_block_pos : blocks_pending_lodding_lod0) {
+ 			VoxelDataBlock *data_block = data_lod0.map.get_block(data_block_pos);
+-			ERR_CONTINUE(data_block == nullptr);
++			// The block can be gone since it was edited: unloaded, or the maps were reset
++			if (data_block == nullptr) {
++				continue;
++			}
+ 			// TODO Threading: this is set without spatial lock, so in theory another thread can also change this!
+ 			data_block->set_needs_lodding(false);
+ 
+@@ -895,7 +898,10 @@ void VoxelData::update_lods(Span<const Vector3i> modified_lod0_blocks, StdVector
+ 				dst_block = dst_data_lod.map.get_block(dst_bpos);
+ 			}
+ 
+-			ZN_ASSERT(src_block != nullptr);
++			// Same as above, there is nothing to downscale from a block which is gone
++			if (src_block == nullptr) {
++				continue;
++			}
+ 			src_block->set_needs_lodding(false);
+ 
+ 			struct L {
