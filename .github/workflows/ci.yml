@@ -89,18 +89,24 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
-        # Game assets (models) live in Git LFS.
-        with:
-          lfs: true
 
-      # The shared self-hosted workspace was seen with the LFS objects fetched but the models left as pointer text
-      # (the import then failed with "got 'version'"). Smudge them explicitly and fail early if any pointer remains.
-      - name: Materialise the LFS models
+      # Game assets (models, textures, sounds) live in Git LFS. Every download counts against the monthly LFS bandwidth of the
+      # account, so the objects come from the Actions cache and only new ones from LFS. The pictures in docs are not needed here.
+      - name: List the LFS files
+        run: git lfs ls-files --long --exclude="docs/**" | sort > .lfs-files
+
+      - uses: actions/cache@v4
+        with:
+          path: .git/lfs/objects
+          key: lfs-${{ hashFiles('.lfs-files') }}
+          restore-keys: lfs-
+
+      # Smudge explicitly and fail early if any pointer remains (the import then fails with "got 'version'").
+      - name: Materialise the LFS files
         run: |
           git lfs install --local
-          git lfs pull
-          git lfs checkout
-          if git lfs ls-files | grep -E '^[0-9a-f]+ - '; then
+          git lfs pull --exclude="docs/**"
+          if git lfs ls-files --exclude="docs/**" | grep -E '^[0-9a-f]+ - '; then
             echo "::error::Git LFS files are still pointers"
             exit 1
           fi
