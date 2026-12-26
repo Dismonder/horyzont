@@ -52,7 +52,7 @@ public static class RestEnvironment
         }
 
         var up = TerrainMath.UpAt(point);
-        var roofed = ConstructRaycast.Raycast(state.Constructs, FrameRef.Of(planet), point, up, rules.RestRoofRayMeters, out _)
+        var roofed = ConstructRaycast.Raycast(state.Constructs, blocks, FrameRef.Of(planet), point, up, rules.RestRoofRayMeters, out _)
             || terrain.Raycast(planet, point, up, rules.RestRoofRayMeters, out _);
 
         var heatRange = rules.RestHeatRangeMeters;
