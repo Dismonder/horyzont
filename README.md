@@ -36,7 +36,7 @@ Godot 4.8 z modułem Voxel Tools 1.7, kompilowany z podwójną precyzją i C# (.
 ## Docelowa struktura repozytorium (po pakietach K1)
 
 ```
-engine/            engine.json (przypięte wersje silnika), smoke/ (test dymny); src/ i out/ są ignorowane
+engine/            engine.json (przypięte wersje silnika), patches/ (łatki), smoke/ (test dymny); src/ i out/ są ignorowane
 tools/engine/      build.py: budowanie silnika, SDK C# i szablonów eksportu
 src/
   Horyzont.Core/         stan świata, operacje, walidacja, protokół, serializacja (bez Godota)
