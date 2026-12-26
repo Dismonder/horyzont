@@ -85,7 +85,10 @@ jobs:
       - name: Compute engine key
         id: key
         shell: bash
-        run: echo "key=$(cat engine/engine.json tools/engine/build.py | sha256sum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+        run: |
+          # Same inputs and order as config_key() in tools/engine/build.py.
+          shopt -s nullglob
+          echo "key=$(cat engine/engine.json tools/engine/build.py engine/patches/voxel/*.patch | sha256sum | cut -c1-12)" >> "$GITHUB_OUTPUT"
 
       - name: Cache engine output
         uses: actions/cache@v4
