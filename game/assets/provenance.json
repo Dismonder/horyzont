@@ -29,11 +29,11 @@
     "tool": "OpenAI Codex CLI, Sound tool (audiogen:generate-audio 1.0.25)",
     "model": "OpenAI Codex (session driver), the audio model behind the Sound tool is unknown",
     "date": "2026-12-26",
-    "prompt_summary": "Twilight by a woodland pond, a distant pair of little tree frogs exchange occasional short bubbly, tuneful chirrups with long pauses, a few soft insect trills scattered in the gaps. Dark soft spacious woodland air in the background. Delicate natural field ambience, distant perspective, all sounds subdued. No nearby crickets or running water.",
+    "prompt_summary": "loop: a calm night on an alien planet: soft crickets-like insects, occasional distant gentle creature calls, quiet cool air.",
     "author": "Horyzont project",
     "license": "not decided (the repository has no LICENSE file); generated through OpenAI Codex, so the provider's terms also apply",
     "ai_share": "audio signal fully AI generated from a text prompt, no recorded or third-party samples supplied; take selection and mastering scripted by an AI agent",
-    "changes": "equal-power loop crossfade, treble attenuation, mono-safe stereo widening, loudness and true-peak limit, 48 kHz OGG Vorbis q5"
+    "changes": "seamless loop made with an equal-power crossfade, low-passed at 3.2 kHz, mixed with a quiet synthesised air layer, mono-safe stereo widening, loudness and true-peak limit, 48 kHz OGG Vorbis q5"
   },
   {
     "file": "audio/ambience/orbit_quiet.ogg",
@@ -61,15 +61,15 @@
   },
   {
     "file": "audio/ambience/wind_light.ogg",
-    "source": "generated for this project from a text prompt",
-    "tool": "OpenAI Codex CLI, Sound tool (audiogen:generate-audio 1.0.25)",
-    "model": "OpenAI Codex (session driver), the audio model behind the Sound tool is unknown",
+    "source": "synthesised for this project by a script (filtered noise)",
+    "tool": "own Python script (NumPy, SciPy)",
+    "model": "none",
     "date": "2026-12-26",
-    "prompt_summary": "High quality nature sound library, gentle wind in distant pine needles on a clear still day. Very even soothing soft airy broadband shushing, with just a little delicate movement as the breeze passes. Clean quiet smooth sound from far overhead. No foreground sounds, no fluttering or clicks, no microphone distortion, no hollow tones, no wildlife.",
+    "prompt_summary": "loop: a calm light breeze: shaped noise 150-700 Hz with a faint airy layer and small slow swells.",
     "author": "Horyzont project",
     "license": "not decided (the repository has no LICENSE file); generated through OpenAI Codex, so the provider's terms also apply",
-    "ai_share": "audio signal fully AI generated from a text prompt, no recorded or third-party samples supplied; take selection and mastering scripted by an AI agent",
-    "changes": "reverse stereo layer, low cut, transient and swell smoothing, equal-power loop crossfade, mono-safe stereo widening, loudness and true-peak limit, 48 kHz OGG Vorbis q5"
+    "ai_share": "script and parameters written by an AI agent; no generated or recorded audio",
+    "changes": "seamless by construction (circular filters), loudness and true-peak limit, 48 kHz OGG Vorbis q5"
   },
   {
     "file": "audio/ambience/wind_strong.ogg",
@@ -437,11 +437,11 @@
     "tool": "OpenAI Codex CLI, Sound tool (audiogen:generate-audio 1.0.25)",
     "model": "OpenAI Codex (session driver), the audio model behind the Sound tool is unknown",
     "date": "2026-12-26",
-    "prompt_summary": "A single boot step onto a resonant steel spaceship deck plate, a crisp bright metallic clink on impact above a rounded heel knock, very short silvery ring damped by the sole, under 250 ms. Clear upper attack each time, never piercing. + A hard boot heel tapping a thin steel walkway panel. A clear high-mid pitched metallic CLANK with a bright little rattle of the plate against its frame, sharp click then muted hollow steel resonance fading immediately. Light touch, no bass, no long ringing. Duration 0.2 s. + One precise metallic impact like a boot buckle striking the ribbed sheet metal floor of a spacecraft. Bright tinny steel clink over a firm damped clunk, a very brief shimmering metallic vibration. Clean close clear upper mids, less than a third of a second.",
+    "prompt_summary": "a single footstep on a solid metal deck plate of a spaceship: short damped clank with a soft ring, not loud.",
     "author": "Horyzont project",
     "license": "not decided (the repository has no LICENSE file); generated through OpenAI Codex, so the provider's terms also apply",
     "ai_share": "audio signal fully AI generated from a text prompt, no recorded or third-party samples supplied; take selection and mastering scripted by an AI agent",
-    "changes": "layered boot contact, deck knock and pitch-adjusted steel attack, mono, high-pass, silence trimmed, fades, loudness and true-peak limit, DC removed, 48 kHz PCM16"
+    "changes": "one take cut out of a multi-take generation by silence detection; mixed to mono, high-pass, silence trimmed, 2-10 ms fades, loudness and true-peak limit, DC removed, 48 kHz; take 03 lowered by 5 percent and slightly darkened"
   },
   {
     "file": "audio/effects/footstep_sand_01.wav",
@@ -461,11 +461,11 @@
     "tool": "OpenAI Codex CLI, Sound tool (audiogen:generate-audio 1.0.25)",
     "model": "gpt-6.3-astra (session driver); the audio model behind the Sound tool is unknown",
     "date": "2026-12-26",
-    "prompt_summary": "a single footstep on dry loose sand: soft hissing grainy shush.",
+    "prompt_summary": "A padded hiking boot planting firmly on a layer of fine dry sand over packed ground. A clear weighty soft heel thump first, simultaneous with a tiny crunchy scuff of sand grains pressed out under the sole. Compact, under a quarter second. Emphasize foot contact, no sliding. + A short single walking step in coarse dry beach sand. A brief granular sandy crunch and swishing stream of grains that ends in a soft solid thump as the rubber boot plants. Both the fine scraping sand and the weight of the heel are clearly audible. About 300 milliseconds from start to finish.",
     "author": "Horyzont project",
     "license": "not decided (the repository has no LICENSE file); generated through OpenAI Codex, so the provider's terms also apply",
     "ai_share": "audio signal fully AI generated from a text prompt, no recorded or third-party samples supplied; take selection and mastering scripted by an AI agent",
-    "changes": "one take cut out of a multi-take generation by silence detection; mixed to mono, high-pass, silence trimmed, 2-10 ms fades, loudness and true-peak limit, DC removed, 48 kHz"
+    "changes": "padded heel layered with short grain scuff, pitch and tone adjusted, mono, high-pass, silence trimmed, fades, loudness and true-peak limit, DC removed, 48 kHz PCM16"
   },
   {
     "file": "audio/effects/footstep_sand_03.wav",
@@ -485,11 +485,11 @@
     "tool": "OpenAI Codex CLI, Sound tool (audiogen:generate-audio 1.0.25)",
     "model": "gpt-6.3-astra (session driver); the audio model behind the Sound tool is unknown",
     "date": "2026-12-26",
-    "prompt_summary": "a single footstep on dry loose sand: soft hissing grainy shush.",
+    "prompt_summary": "A padded hiking boot planting firmly on a layer of fine dry sand over packed ground. A clear weighty soft heel thump first, simultaneous with a tiny crunchy scuff of sand grains pressed out under the sole. Compact, under a quarter second. Emphasize foot contact, no sliding. + A short single walking step in coarse dry beach sand. A brief granular sandy crunch and swishing stream of grains that ends in a soft solid thump as the rubber boot plants. Both the fine scraping sand and the weight of the heel are clearly audible. About 300 milliseconds from start to finish.",
     "author": "Horyzont project",
     "license": "not decided (the repository has no LICENSE file); generated through OpenAI Codex, so the provider's terms also apply",
     "ai_share": "audio signal fully AI generated from a text prompt, no recorded or third-party samples supplied; take selection and mastering scripted by an AI agent",
-    "changes": "one take cut out of a multi-take generation by silence detection; mixed to mono, high-pass, silence trimmed, 2-10 ms fades, loudness and true-peak limit, DC removed, 48 kHz"
+    "changes": "padded heel layered with short grain scuff, pitch and tone adjusted, mono, high-pass, silence trimmed, fades, loudness and true-peak limit, DC removed, 48 kHz PCM16"
   },
   {
     "file": "audio/effects/footstep_sand_05.wav",
@@ -497,11 +497,11 @@
     "tool": "OpenAI Codex CLI, Sound tool (audiogen:generate-audio 1.0.25)",
     "model": "gpt-6.3-astra (session driver); the audio model behind the Sound tool is unknown",
     "date": "2026-12-26",
-    "prompt_summary": "a single footstep on dry loose sand: soft hissing grainy shush.",
+    "prompt_summary": "A padded hiking boot planting firmly on a layer of fine dry sand over packed ground. A clear weighty soft heel thump first, simultaneous with a tiny crunchy scuff of sand grains pressed out under the sole. Compact, under a quarter second. Emphasize foot contact, no sliding. + A short single walking step in coarse dry beach sand. A brief granular sandy crunch and swishing stream of grains that ends in a soft solid thump as the rubber boot plants. Both the fine scraping sand and the weight of the heel are clearly audible. About 300 milliseconds from start to finish.",
     "author": "Horyzont project",
     "license": "not decided (the repository has no LICENSE file); generated through OpenAI Codex, so the provider's terms also apply",
     "ai_share": "audio signal fully AI generated from a text prompt, no recorded or third-party samples supplied; take selection and mastering scripted by an AI agent",
-    "changes": "one take cut out of a multi-take generation by silence detection; mixed to mono, high-pass, silence trimmed, 2-10 ms fades, loudness and true-peak limit, DC removed, 48 kHz"
+    "changes": "padded heel layered with short grain scuff, pitch and tone adjusted, mono, high-pass, silence trimmed, fades, loudness and true-peak limit, DC removed, 48 kHz PCM16"
   },
   {
     "file": "audio/effects/footstep_sand_06.wav",

@@ -2,7 +2,7 @@
 
 Pierwszy zestaw dźwięków. Pliki leżą w `game/assets/audio/`, pochodzenie każdego w `game/assets/provenance.json`. Kod gry jeszcze ich nie odtwarza.
 
-**Stan:** pliki przeszły pomiary (format, true peak, głośność, cisza na brzegach, składowa stała, przesterowania, szew pętli). Niezależnego odsłuchu jeszcze nie było.
+**Stan:** wszystkie pliki przeszły pomiary (format, true peak, głośność, cisza na brzegach, składowa stała, przesterowania, szew pętli) i niezależny, ślepy odsłuch modelu z dwoma celowo zepsutymi plikami dla kontroli. Człowiek jeszcze ich nie oceniał.
 
 ## Kierunek
 
