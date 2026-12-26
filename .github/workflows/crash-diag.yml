@@ -14,7 +14,7 @@ jobs:
         load: ["0", "3"]
         copy: [a, b, c]
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     env:
       GH_TOKEN: ${{ github.token }}
     defaults:
@@ -38,7 +38,6 @@ jobs:
           python tools/engine/build.py activate --from engine-ci/nupkgs
           dotnet build game/Horyzont.Game.csproj -nologo -v:q
           bash tools/ci/godot_import.sh "$PWD/engine-ci/editor/godot.windows.editor.double.x86_64.mono.console.exe" game > import.log 2>&1 || { tail -n 30 import.log; exit 1; }
-      # One crash per job is enough: the adapter hangs after it, so the job reports the engine log and stops.
       - name: Repeat the test until the engine crashes
         env:
           GODOT_BIN: ${{ github.workspace }}/engine-ci/editor/godot.windows.editor.double.x86_64.mono.console.exe
@@ -47,22 +46,21 @@ jobs:
           set +e
           for i in $(seq 1 "$LOAD"); do python -c "
           import time
-          end = time.time() + 900
+          end = time.time() + 2400
           while time.time() < end: pass" & done
-          for i in $(seq 1 10); do
+          crashes=0
+          for i in $(seq 1 20); do
             touch stamp
             timeout 100 dotnet test game/Horyzont.Game.csproj --no-build --settings game/.runsettings --filter "FullyQualifiedName~ModeTests.Threading_AllSimulationCallsOnMainThread" -- RunConfiguration.TreatNoTestsAsError=true > test.log 2>&1
             rc=$?
-            echo "DIAG round $i exit=$rc $(grep -o 'ends with exit code: .*' test.log)"
+            # Only the live log: Godot copies the previous one next to it, which would count a round twice.
+            find "$APPDATA/Godot" -name godot.log -newer stamp -exec cat {} + > engine.log
+            same=$(awk '$1 == "DIAG" && ($2 == "edit" || $2 == "reload") && $3 ~ /^frame=/ { print $2, $3 }' engine.log | sort -u | awk '{ print $2 }' | sort | uniq -d | wc -l)
+            echo "DIAG round $i exit=$rc reloads=$(grep -c '^DIAG reload' engine.log) edits=$(grep -c '^DIAG edit' engine.log) same_frame=$same parents_missing=$(grep -c 'Destination block' engine.log) $(grep -o 'ends with exit code: .*' test.log)"
             if [ $rc -ne 0 ]; then
-              tail -n 8 test.log | sed 's/^/DIAG test: /'
-              find "$APPDATA/Godot" -name "*.log" -newer stamp | while read -r f; do
-                echo "DIAG log $(basename "$f")"
-                grep -E -A2 "FATAL|ERROR|Assert|crash" "$f" | tail -n 30 | sed 's/^/DIAG log: /'
-                tail -n 10 "$f" | sed 's/^/DIAG tail: /'
-              done
-              break
+              crashes=$((crashes + 1))
+              grep -E "^DIAG|ERROR|FATAL|CrashHandler" engine.log | tail -n 60 | sed 's/^/DIAG log: /'
             fi
           done
-          echo "DIAG done"
+          echo "DIAG done rounds=20 crashes=$crashes"
           exit 0

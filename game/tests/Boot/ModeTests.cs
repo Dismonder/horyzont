@@ -57,6 +57,8 @@ public class ModeTests
         var eye = feet + (Vector3.UnitY * server.Simulation.Rules.EyeHeight);
         var startTick = server.State.CurrentTick.Value;
         var sent = 0;
+        var viewers = "";
+        GD.Print("DIAG phase edit-loop");
         while (server.State.CurrentTick.Value - startTick < 300)
         {
             if (server.State.CurrentTick.Value - startTick >= (ulong)(sent * 20))
@@ -66,13 +68,25 @@ public class ModeTests
             }
 
             await scene.WaitFrames(1);
+            var now = string.Join(' ', ((SceneTree)Godot.Engine.GetMainLoop()).Root.FindChildren("*", "VoxelViewer", true, false)
+                .OfType<VoxelViewer>().Select(v => $"[{v.GetPath()} {v.GlobalPosition} d={v.ViewDistance} v={v.RequiresVisuals} c={v.RequiresCollisions}]"))
+                + " terrains=" + string.Join(' ', ((SceneTree)Godot.Engine.GetMainLoop()).Root.FindChildren("*", "VoxelLodTerrain", true, false)
+                    .OfType<VoxelLodTerrain>().Select(t => $"[{t.GetPath()} stream={t.Stream?.GetInstanceId()}]"));
+            if (now != viewers)
+            {
+                viewers = now;
+                GD.Print($"DIAG viewers frame={Godot.Engine.GetProcessFrames()} {now}");
+            }
         }
 
+        GD.Print("DIAG phase wait-replies");
         AssertThat(await fixture.WaitUntil(() => replies.All.Count == sent)).IsTrue();
         AssertThat(server.Simulation.IsFaulted).IsFalse();
         AssertThat(server.RuntimeState).IsEqual(ServerRuntimeState.Running);
         AssertThat(replies.All.Any(r => r.Reason == RejectReason.None)).IsTrue();
+        GD.Print("DIAG phase stop");
         AssertThat(await fixture.StopAsync()).IsTrue();
+        GD.Print("DIAG phase done");
         AssertThat(composition.ExitCode).IsEqual(0);
     }
 

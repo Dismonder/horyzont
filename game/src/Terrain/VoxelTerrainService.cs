@@ -126,6 +126,7 @@ public sealed class VoxelTerrainService : ITerrainService, IDisposable
 
         var stream = new TerrainStream(planet.Id, _blocks, _codec, new DerivedLodCache(), _logger, derived);
         configured.Stream = stream;
+        Godot.GD.Print($"DIAG attach-server frame={Godot.Engine.GetProcessFrames()}");
         var node = new PlanetTerrain(planet.Id, configured, stream);
         _planets.Add(planet.Id.Value, new Entry(planet, node, derived));
         if (derived is not null)
@@ -447,6 +448,7 @@ public sealed class VoxelTerrainService : ITerrainService, IDisposable
             _blocks.Record(key, versions[i].Version, _codec.Encode(_copy));
         }
 
+        GD.Print($"DIAG edit frame={Godot.Engine.GetProcessFrames()}");
         EditApplied?.Invoke(versions);
     }
 

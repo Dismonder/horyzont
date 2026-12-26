@@ -180,6 +180,7 @@ public sealed class OwnTerrainProvider : IClientTerrainProvider, IDisposable
         var terrain = PlanetTerrainFactory.Create(parameters, _options, _material, made.Generator);
         var stream = new TerrainStream(planet, _source, _codec, new DerivedLodCache(), _logger, made.Rebuilder);
         terrain.Stream = stream;
+        Godot.GD.Print($"DIAG attach-client frame={Godot.Engine.GetProcessFrames()}");
         var node = new PlanetTerrain(planet, terrain, stream);
         _planets[planet.Value] = node;
         if (FrameNodes is not { } frames || !frames.Attach(node, FrameRef.Of(planet)))
