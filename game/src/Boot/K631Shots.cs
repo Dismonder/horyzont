@@ -117,6 +117,9 @@ public sealed partial class K631Shots(GameComposition game, string shot, string 
             case "crystals":
                 await CrystalsAsync();
                 break;
+            case "regrow":
+                await RegrowAsync();
+                break;
             case "view":
                 await ViewAsync();
                 break;
@@ -158,6 +161,23 @@ public sealed partial class K631Shots(GameComposition game, string shot, string 
         await AimAsync(second.Anchor + (up * 0.6f) + (right * 1.2f));
         GD.Print($"K631 tree beside the hole removed: {game.PropStates!.IsHarvested(Player.Planet, second.Id)}");
         await SaveAsync("dig-after");
+    }
+
+    private async Task RegrowAsync()
+    {
+        await ManipulatorAsync();
+        var tree = await GoToAsync(IsTree, 5.5f, 2.2f, 0.75f, 1.05f);
+        await HarvestAsync(tree);
+
+        // The regrowth scheduler of the server applies this operation after PropDef.RegrowSeconds.
+        Apply(new PropRegrowOp(Player.Planet, tree.Id));
+        if (!await WaitAsync("regrown", () => !game.PropStates!.IsHarvested(Player.Planet, tree.Id) && game.PropRenderer!.PendingJobs == 0, 120))
+        {
+            throw new TimeoutException("K631: the tree did not come back");
+        }
+
+        await SettleAsync(240, 12);
+        await SaveAsync("tree-regrown");
     }
 
     private async Task RockAsync()

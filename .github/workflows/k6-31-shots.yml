@@ -8,7 +8,7 @@ on:
 
 concurrency:
   group: k6-31-shots
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   actions: read
@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shot: [tree, rock, crystals, view]
+        shot: [regrow]
     runs-on: windows-latest
     timeout-minutes: 120
     steps:
