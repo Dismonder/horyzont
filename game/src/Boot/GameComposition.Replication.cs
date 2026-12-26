@@ -145,6 +145,7 @@ public sealed partial class GameComposition
         {
             tools.Inventory = inventory;
             tools.DigAccepted += inventory.OnDigAccepted;
+            tools.HarvestYieldLost += inventory.OnHarvestYieldLost;
         }
 
         tools.BlockEntities = BlockEntities;
