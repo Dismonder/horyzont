@@ -76,7 +76,7 @@ jobs:
           }
 
           runs=0; crashed=0; failed=0; analysed=0
-          end=$((SECONDS + 2700))
+          end=$((SECONDS + 1800))
           while [ $SECONDS -lt $end ]; do
             runs=$((runs + 1))
             rm -f /c/dumps/*.dmp
