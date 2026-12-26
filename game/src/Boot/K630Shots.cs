@@ -170,6 +170,18 @@ public sealed partial class K630Shots(GameComposition game, string shot, string 
         var up = TerrainMath.UpAt(ground);
         var type = BlockType(Lamp);
 
+        // By day, with the sun towards the face the camera looks at; only the lamp differs between the two pictures.
+        var normal = NumVector3.Transform(NumVector3.UnitZ, lamp.Rotation);
+        void Noon() => SetSun(sun => NumVector3.Dot(sun, up) > 0.35f
+            ? NumVector3.Dot(sun, normal) + (0.3f * NumVector3.Dot(sun, up))
+            : NumVector3.Dot(sun, up) - 2f);
+        Noon();
+        await SaveAsync("lamp-off-day");
+        Apply(new BlockFunctionStateSetOp(lamp.Construct, new CellPos(0, 0, 0), type, 1));
+        Noon();
+        await SaveAsync("lamp-on-day");
+        Apply(new BlockFunctionStateSetOp(lamp.Construct, new CellPos(0, 0, 0), type, 0));
+
         // Dusk: the sun just below the horizon. Night: far below it.
         // The same sun is set before both dusk pictures, so only the lamp differs between them.
         void Dusk() => SetSun(sun => -MathF.Abs(NumVector3.Dot(sun, up) + 0.02f));
@@ -207,6 +219,13 @@ public sealed partial class K630Shots(GameComposition game, string shot, string 
         AddChest(chest, WoodChest, 20);
         await ExpectPromptAsync(BlockPromptKind.OpenChest);
         await SaveAsync("prompt-chest");
+
+        // The crosshair beside the chest: the manipulator still digs next to a block.
+        _yaw = 0.45f;
+        await SettleAsync(60, 20);
+        await SaveAsync("dig-beside-chest");
+        _yaw = -0.45f;
+        await SettleAsync(60, 20);
 
         _yaw = 1.6f;
         _pitch = 0.29f;

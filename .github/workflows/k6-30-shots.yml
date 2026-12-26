@@ -30,6 +30,8 @@ jobs:
       matrix:
         include:
           - { shot: lamp, lang: pl }
+          - { shot: chest-wood, lang: pl }
+          - { shot: prompts, lang: pl }
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
