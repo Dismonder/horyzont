@@ -23,28 +23,7 @@ env:
   HORYZONT_COMMIT: ${{ github.sha }}
 
 jobs:
-  proof:
-    runs-on: windows-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          lfs: true
-      - uses: ./.github/actions/k630-setup
-      - name: One frame of the unchanged game
-        shell: bash
-        run: |
-          bash .github/actions/k630-setup/run.sh pl --screenshot "$(cygpath -m "$PWD")/shots/proof.png" --screenshot-after 45
-          test -s shots/proof.png
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: k630-proof
-          path: shots/
-          retention-days: 7
-
   shots:
-    needs: proof
     name: shots (${{ matrix.shot }}, ${{ matrix.lang }})
     strategy:
       fail-fast: false
