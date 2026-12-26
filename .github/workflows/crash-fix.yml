@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         engine: [patched]
-        copy: [a, b, c, d, e, f, g, h, i, j]
+        copy: [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p]
     runs-on: windows-latest
     timeout-minutes: 75
     defaults:
@@ -84,7 +84,7 @@ jobs:
             # The adapter starts Godot several times (version, compile, tests) and ProcDump follows one process:
             # start a new watcher each time until the tests are over.
             ( while [ ! -f stop.flag ]; do
-                /c/procdump/procdump64.exe -accepteula -g -b -e -t -n 2 -w godot.windows.editor.double.x86_64.mono.exe 'C:\dumps' >> procdump.log 2>&1
+                /c/procdump/procdump64.exe -accepteula -g -b -e 1 -f 80000003 -n 1 -w godot.windows.editor.double.x86_64.mono.exe 'C:\dumps' >> procdump.log 2>&1
               done ) &
             watcher=$!
             sleep 2
@@ -104,16 +104,16 @@ jobs:
               head -n 60 procdump.txt | sed 's/^/DIAG procdump: /'
               ls -l /c/dumps | sed 's/^/DIAG files: /'
               if [ $analysed -lt 2 ]; then
-                # The dump of an exception when there was one, otherwise the termination of the last process.
-                name=$(grep -A1 -E 'Exception: (80000003|C0000005|C00000FD|C0000374|C0000409)|Unhandled' procdump.txt | grep -oE '[^\\ ]+\.dmp' | tail -n 1)
+                # The first breakpoint of the run is the place of the crash, later ones are its consequences.
+                name=$(grep -A3 'Exception: 80000003' procdump.txt | grep -oE '[^\\ ]+\.dmp' | head -n 1)
                 dump="/c/dumps/$name"
-                [ -f "$dump" ] || dump=$(ls -t /c/dumps/*.dmp 2>/dev/null | head -n 1)
                 [ -f "$dump" ] && { analysed=$((analysed + 1)); analyse "$dump"; }
               fi
             elif [ $rc -ne 0 ]; then
               failed=$((failed + 1))
               echo "DIAG run $runs exit=$rc test failure"
             fi
+            [ $analysed -ge 2 ] && break
             [ $runs -eq 1 ] && head -n 60 procdump.txt | sed 's/^/DIAG first procdump: /'
           done
           echo "DIAG done engine=$ENGINE runs=$runs exit_crashes=$crashed test_failures=$failed"
