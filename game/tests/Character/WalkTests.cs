@@ -16,10 +16,10 @@ using Horyzont.Game.Physics;
 using Horyzont.Game.Planet.Diagnostics;
 using Horyzont.Game.Planet.Generators;
 using Horyzont.Game.Server.Characters;
-using Horyzont.Game.Terrain;
 using Horyzont.Game.Tests.Character.Fixtures;
 using Horyzont.Game.Tests.Support;
 using Horyzont.Game.Tests.Terrain;
+using Horyzont.Server.Space;
 
 using static GdUnit4.Assertions;
 
