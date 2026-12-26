@@ -206,6 +206,29 @@ public class TerrainEditTests
         AssertThat(world.Codec.Digest(block)).IsEqual(nearDigest);
     }
 
+    /// <summary>
+    /// A mipmap reload drops the engine's data blocks while the LODs of an edit of the same frame are still pending. Voxel Tools v1.7
+    /// without the patch in <c>engine/patches/voxel</c> ends the process there (assert in <c>VoxelData::update_lods</c>).
+    /// </summary>
+    [TestCase(Timeout = 300000)]
+    [RequireGodotRuntime]
+    public async Task ReloadFromStream_InTheFrameOfAnEdit_KeepsTheEditAndTheProcess()
+    {
+        await using var scene = EngineTestScene.Create();
+        await using var world = await TerrainTestWorld.CreateAsync(scene);
+        var center = TerrainTestWorld.Ground(8, 8);
+        world.AddViewer(center);
+        AssertThat(await world.WaitLoaded(center, 4)).IsTrue();
+        world.Edit(center, 2f, TerrainEditMode.Remove);
+        var edited = world.LiveDigest();
+
+        world.Node.ReloadFromStream();
+
+        await world.WaitFrames(2);
+        AssertThat(await world.WaitLoaded(center, 4)).IsTrue();
+        AssertThat(world.LiveDigest()).IsEqual(edited);
+    }
+
     [TestCase(Timeout = 300000)]
     [RequireGodotRuntime]
     public async Task IsAreaLoaded_Saturated_ReturnsFalse()

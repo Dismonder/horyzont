@@ -20,12 +20,12 @@ Sklonuj repozytorium do krótkiej ścieżki, np. `C:\dev\horyzont`, i dodaj ten 
 
 ## Linux (edytor do testów silnika, szablon eksportu, CI)
 
-Wymagania budowania Godota dla `linuxbsd` według dokumentacji „Compiling for Linux, *BSD” dla wersji 4.7, plus Python 3.12, SCons i .NET SDK 10. Na Linuksie `python tools/engine/build.py all` buduje edytor `editor-linux` (z glue, paczkami i testem dymnym) oraz szablon `template-linux-release`; edytor służy testom silnika i raportowi zgodności generatora w CI (artefakt `engine-linux-editor`).
+Wymagania budowania Godota dla `linuxbsd` według dokumentacji „Compiling for Linux, *BSD” dla wersji 4.8, plus Python 3.12, SCons i .NET SDK 10. Na Linuksie `python tools/engine/build.py all` buduje edytor `editor-linux` (z glue, paczkami i testem dymnym) oraz szablon `template-linux-release`; edytor służy testom silnika i raportowi zgodności generatora w CI (artefakt `engine-linux-editor`).
 
 ## Kroki
 
 1. `git clone` repozytorium, potem `git lfs pull`.
-2. Zbuduj silnik: `python tools/engine/build.py all`. Pierwsze budowanie trwa 1–2 h; kolejne bez zmian w `engine/engine.json` i `tools/engine/build.py` nic nie przebudowują.
+2. Zbuduj silnik: `python tools/engine/build.py all`. Pierwsze budowanie trwa 1–2 h; kolejne bez zmian w `engine/engine.json`, `engine/patches/` i `tools/engine/build.py` nic nie przebudowują. Łatki z `engine/patches/godot/*.patch` są nakładane na Godota, a z `engine/patches/voxel/*.patch` na Voxel Tools, po klonowaniu, w kolejności nazw; nieudana łatka przerywa budowanie.
 3. Sprawdź silnik: `python tools/engine/build.py smoke` musi wypisać `SMOKE OK`.
 4. Zbuduj i przetestuj rozwiązanie: `dotnet build Horyzont.sln`, potem `dotnet test Horyzont.sln --filter "Category!=Soak&Category!=Manual"`.
 5. Otwórz `game/project.godot` edytorem z `engine/out/<klucz>/` (plik `godot.windows.editor.double.x86_64.mono.exe`).

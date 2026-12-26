@@ -1,0 +1,66 @@
+Subject: Fix clipbox crash in some cases due to update list index not updated
+
+Backport, unchanged, of commit 343e9b5832d7bdfb616a382964c106abc6496c89 by Marc Gilleron
+from the master branch of Zylann/godot_voxel (after v1.7, upstream issue 914).
+Drop this file once voxel.ref in engine/engine.json contains that commit.
+
+diff --git a/terrain/variable_lod/voxel_lod_terrain_update_clipbox_streaming.cpp b/terrain/variable_lod/voxel_lod_terrain_update_clipbox_streaming.cpp
+index 976cf30..b99238d 100644
+--- a/terrain/variable_lod/voxel_lod_terrain_update_clipbox_streaming.cpp
++++ b/terrain/variable_lod/voxel_lod_terrain_update_clipbox_streaming.cpp
+@@ -919,9 +919,28 @@ void unview_mesh_box(
+ 					mesh_block.cancellation_token.cancel();
+ 				}
+ 
+-				if (mesh_block.update_list_index != -1) {
+-					unordered_remove(lod.mesh_blocks_pending_update, mesh_block.update_list_index);
+-					mesh_block.update_list_index = -1;
++				if (mesh_block.update_list_index >= 0) {
++					const unsigned int mv_index = mesh_block.update_list_index;
++#ifdef DEBUG_ENABLED
++					if (mv_index >= lod.mesh_blocks_pending_update.size() ||
++						lod.mesh_blocks_pending_update[mv_index].position != bpos) {
++						ZN_PRINT_ERROR("Mesh block update_list_index does not match the pending update list");
++					} else
++#endif
++					{
++						unordered_remove(lod.mesh_blocks_pending_update, mv_index);
++						mesh_block.update_list_index = -1;
++						if (mv_index < lod.mesh_blocks_pending_update.size()) {
++							// The last element was moved into this slot, update its index
++							const Vector3i mv_pos = lod.mesh_blocks_pending_update[mv_index].position;
++							auto mv_it = lod.mesh_map_state.map.find(mv_pos);
++							if (mv_it != lod.mesh_map_state.map.end()) {
++								mv_it->second.update_list_index = mv_index;
++							} else {
++								ZN_PRINT_ERROR("Mesh block looked up from pending list wasn't found");
++							}
++						}
++					}
+ 				}
+ 
+ 				// TODO What if a viewer causes unload, then another one updates afterward and would have kept the mesh
+diff --git a/terrain/variable_lod/voxel_lod_terrain_update_task.cpp b/terrain/variable_lod/voxel_lod_terrain_update_task.cpp
+index 371c692..f0bf547 100644
+--- a/terrain/variable_lod/voxel_lod_terrain_update_task.cpp
++++ b/terrain/variable_lod/voxel_lod_terrain_update_task.cpp
+@@ -320,7 +320,11 @@ void send_mesh_requests(
+ 			auto mesh_block_it = lod.mesh_map_state.map.find(mesh_to_update.position);
+ 			// A block must have been allocated before we ask for a mesh update
+ 			ZN_ASSERT_CONTINUE(mesh_block_it != lod.mesh_map_state.map.end());
++
+ 			VoxelLodTerrainUpdateData::MeshBlockState &mesh_block = mesh_block_it->second;
++			// Do this first in case of error
++			mesh_block.update_list_index = -1;
++
+ 			// All blocks we get here must be in the scheduled state
+ 			ZN_ASSERT_CONTINUE(mesh_block.state == VoxelLodTerrainUpdateData::MESH_UPDATE_NOT_SENT);
+ 
+@@ -385,7 +389,6 @@ void send_mesh_requests(
+ 			task_scheduler.push_main_task(task);
+ 
+ 			mesh_block.state = VoxelLodTerrainUpdateData::MESH_UPDATE_SENT;
+-			mesh_block.update_list_index = -1;
+ 		}
+ 
+ 		lod.mesh_blocks_pending_update.clear();

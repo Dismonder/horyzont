@@ -31,12 +31,12 @@ Specyfikacje i plan projektu mają wersje żywe w Claude Docs. Kopie w `docs/` s
 
 ## Stos
 
-Godot 4.7.2 z modułem Voxel Tools 1.7, kompilowany z podwójną precyzją i C# (.NET 10). Własny netcode (LiteNetLib, Steam Networking Sockets), zapis w SQLite z dziennikiem operacji.
+Godot 4.8 z modułem Voxel Tools 1.7, kompilowany z podwójną precyzją i C# (.NET 10). Własny netcode (LiteNetLib, Steam Networking Sockets), zapis w SQLite z dziennikiem operacji.
 
 ## Docelowa struktura repozytorium (po pakietach K1)
 
 ```
-engine/            engine.json (przypięte wersje silnika), smoke/ (test dymny); src/ i out/ są ignorowane
+engine/            engine.json (przypięte wersje silnika), patches/ (łatki), smoke/ (test dymny); src/ i out/ są ignorowane
 tools/engine/      build.py: budowanie silnika, SDK C# i szablonów eksportu
 src/
   Horyzont.Core/         stan świata, operacje, walidacja, protokół, serializacja (bez Godota)
