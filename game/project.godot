@@ -7,7 +7,7 @@ config_version=5
 
 config/name="Horyzont"
 run/main_scene="res://scenes/Boot.tscn"
-config/features=PackedStringArray("4.7", "C#", "Double Precision", "Forward Plus")
+config/features=PackedStringArray("4.8", "C#", "Double Precision", "Forward Plus")
 
 [dotnet]
 
