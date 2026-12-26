@@ -63,8 +63,12 @@ public class UdpClientTests
         var stopped = player.ClientTick;
         AssertThat(await client.WaitUntil(() => player.ClientTick >= stopped + 120, 60)).IsTrue();
 
-        AssertThat(server.Composition.ServerCharacters!.TryGetState(playerId, out var state)).IsTrue();
-        var error = System.Numerics.Vector3.Distance(state.Feet, player.PredictedFeet);
+        // On a slow machine the server works through the last inputs after the client is done, so the two may agree a moment later.
+        float Error() => server.Composition.ServerCharacters!.TryGetState(playerId, out var state)
+            ? System.Numerics.Vector3.Distance(state.Feet, player.PredictedFeet)
+            : float.PositiveInfinity;
+        await client.WaitUntil(() => Error() < 0.01f, 20);
+        var error = Error();
         Record($"udp_loopback corrections_while_moving={whileMoving} total={player.Corrections} compared={player.Compared} final_error_mm={(error * 1000f).ToString("F3", CultureInfo.InvariantCulture)} rejected={player.RejectedSnapshots}");
         AssertThat(error).IsLess(0.01f);
         AssertThat(player.Compared).IsGreater(100);
