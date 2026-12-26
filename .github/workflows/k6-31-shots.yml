@@ -1,0 +1,52 @@
+# Temporary (K6-31 screenshots, never merged): the pictures of harvesting, rendered in software on a hosted runner.
+name: K6-31 screenshots
+
+on:
+  push:
+    branches: [ci-check/k6-31-shots]
+  workflow_dispatch:
+
+concurrency:
+  group: k6-31-shots
+  cancel-in-progress: true
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  MSBUILDDISABLENODEREUSE: 1
+  DOTNET_CLI_USE_MSBUILD_SERVER: 0
+  HORYZONT_COMMIT: ${{ github.sha }}
+
+jobs:
+  shots:
+    name: shots (${{ matrix.shot }})
+    strategy:
+      fail-fast: false
+      matrix:
+        shot: [tree, rock, crystals, view]
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: ./.github/actions/k631-setup
+      - name: Build the scene and take the pictures
+        shell: bash
+        env:
+          K631_SHOT: ${{ matrix.shot }}
+        run: |
+          export K631_OUT="$(cygpath -m "$PWD")/shots"
+          bash .github/actions/k631-setup/run.sh pl
+          grep -q "K631 DONE" shots/game.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: k631-${{ matrix.shot }}
+          path: shots/
+          retention-days: 7

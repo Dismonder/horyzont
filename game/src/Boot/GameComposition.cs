@@ -309,7 +309,8 @@ public sealed partial class GameComposition
                 BackupsDirectory = Path.Combine(Path.GetDirectoryName(worldPath)!, "backups"),
                 ServerOptions = dedicated
                     ? config!.ToServerOptions(buildHash)
-                    : new ServerOptions { BuildHash = buildHash, Password = launch.Password, MaxPlayers = launch.Mode == ProcessMode.Solo ? 1 : 8 },
+                    // Temporary (screenshots only, never merged): one software-rendered frame can take longer than the 10 s idle limit.
+                    : new ServerOptions { BuildHash = buildHash, Password = launch.Password, MaxPlayers = launch.Mode == ProcessMode.Solo ? 1 : 8, IdleTimeout = TimeSpan.FromMinutes(30), HandshakeTimeout = TimeSpan.FromMinutes(30) },
                 PersistenceOptions = dedicated
                     ? config!.ToPersistenceOptions(BuildInfo.Commit)
                     : new Horyzont.Persistence.PersistenceOptions { GameVersion = BuildInfo.Commit },
@@ -364,7 +365,7 @@ public sealed partial class GameComposition
             }
 
             clientTransport = new ReleaseTrackedTransport(clientTransport!);
-            client = new ClientRuntime(clientTransport, new ClientOptions { BuildHash = buildHash }, isHostLocal, env.Time, loggers);
+            client = new ClientRuntime(clientTransport, new ClientOptions { BuildHash = buildHash, HandshakeTimeout = TimeSpan.FromMinutes(30) }, isHostLocal, env.Time, loggers);
             clientNode!.Initialize(client, loggers.CreateLogger<ClientNode>());
             if (env.Characters)
             {
