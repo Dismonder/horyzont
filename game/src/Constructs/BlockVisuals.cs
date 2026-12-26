@@ -1,6 +1,7 @@
 using Godot;
 
 using Horyzont.Constructs.Content;
+using Horyzont.Core.Protocol;
 
 namespace Horyzont.Game.Constructs;
 
@@ -49,6 +50,18 @@ public sealed class BlockVisuals : IDisposable
         var shader = ResourceLoader.Load<Shader>(ShaderPath) ?? throw new InvalidDataException($"Shader '{ShaderPath}' is missing.");
         var shaderMaterial = new ShaderMaterial { Shader = shader };
         shaderMaterial.SetShaderParameter("blocks", textures);
+
+        // shortcut: one glow colour per material; two kinds of lamps with different colours need a material each.
+        var glow = new Color[ProtocolConstants.MaxMaterials];
+        foreach (var block in catalog.Blocks)
+        {
+            if (block.Light is { } light)
+            {
+                glow[block.Def.MaterialId - 1] = FromRgba8(light.Color);
+            }
+        }
+
+        shaderMaterial.SetShaderParameter("glow_colors", glow);
         return new BlockVisuals(textures, shaderMaterial);
     }
 
@@ -58,6 +71,9 @@ public sealed class BlockVisuals : IDisposable
         Material.Dispose();
         Textures.Dispose();
     }
+
+    private static Color FromRgba8(uint rgba) =>
+        new(((rgba >> 24) & 0xFF) / 255f, ((rgba >> 16) & 0xFF) / 255f, ((rgba >> 8) & 0xFF) / 255f, (rgba & 0xFF) / 255f);
 
     private static Image CreateLayer(BlockMaterialDef material)
     {
@@ -76,11 +92,7 @@ public sealed class BlockVisuals : IDisposable
             return image;
         }
 
-        var color = new Color(
-            ((material.ColorRgba8 >> 24) & 0xFF) / 255f,
-            ((material.ColorRgba8 >> 16) & 0xFF) / 255f,
-            ((material.ColorRgba8 >> 8) & 0xFF) / 255f,
-            (material.ColorRgba8 & 0xFF) / 255f);
+        var color = FromRgba8(material.ColorRgba8);
         var edge = new Color(color.R * 0.8f, color.G * 0.8f, color.B * 0.8f, color.A);
         for (var y = 0; y < TextureSize; y++)
         {

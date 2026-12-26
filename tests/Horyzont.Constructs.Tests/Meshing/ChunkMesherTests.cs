@@ -376,6 +376,24 @@ public sealed class ChunkMesherTests
     }
 
     [Fact]
+    public void LitLamp_OnlyItsOwnFacesGlow_AndItDoesNotMergeWithAnUnlitLamp()
+    {
+        var table = FunctionalMeshContent.Lamp();
+
+        var data = FunctionalMeshContent.Mesh(table, Input((5, 5, 5, FunctionalMeshContent.PackedFunctional(1)), (6, 5, 5, FunctionalMeshContent.PackedFunctional(0))));
+
+        // Two lamps side by side: five faces each (the shared one is hidden), none merged across the two states.
+        var positions = data.Cubes.Positions.ToArray();
+        var uv2 = data.Cubes.Uv2.ToArray();
+        Assert.Equal(10, Quads(data));
+        for (var quad = 0; quad < 10; quad++)
+        {
+            var centerX = (positions[quad * 4].X + positions[(quad * 4) + 2].X) / 2f;
+            Assert.All(uv2.Skip(quad * 4).Take(4), uv => Assert.Equal(centerX < 6f ? 1f : 0f, uv.Y));
+        }
+    }
+
+    [Fact]
     public void UnlitLamp_NotListed()
     {
         var table = FunctionalMeshContent.Lamp();
