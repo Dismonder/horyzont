@@ -171,9 +171,12 @@ public sealed partial class K630Shots(GameComposition game, string shot, string 
         var type = BlockType(Lamp);
 
         // Dusk: the sun just below the horizon. Night: far below it.
-        SetSun(sun => -MathF.Abs(NumVector3.Dot(sun, up) + 0.02f));
+        // The same sun is set before both dusk pictures, so only the lamp differs between them.
+        void Dusk() => SetSun(sun => -MathF.Abs(NumVector3.Dot(sun, up) + 0.02f));
+        Dusk();
         await SaveAsync("lamp-off-dusk");
         Apply(new BlockFunctionStateSetOp(lamp.Construct, new CellPos(0, 0, 0), type, 1));
+        Dusk();
         await SaveAsync("lamp-on-dusk");
         SetSun(sun => -MathF.Abs(NumVector3.Dot(sun, up) + 0.6f));
         await SaveAsync("lamp-on-night");
