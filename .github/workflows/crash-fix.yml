@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         engine: [patched]
-        copy: [a, b, c, d, e, f, g, h]
+        copy: [a, b, c, d, e, f, g, h, i, j]
     runs-on: windows-latest
     timeout-minutes: 75
     defaults:
@@ -76,36 +76,45 @@ jobs:
           }
 
           runs=0; crashed=0; failed=0; analysed=0
-          end=$((SECONDS + 1200))
+          end=$((SECONDS + 1800))
           while [ $SECONDS -lt $end ]; do
             runs=$((runs + 1))
-            rm -f /c/dumps/*.dmp
-            /c/procdump/procdump64.exe -accepteula -g -b -e -t -n 2 -w godot.windows.editor.double.x86_64.mono.exe 'C:\dumps' > procdump.log 2>&1 &
+            rm -f /c/dumps/*.dmp stop.flag
+            : > procdump.log
+            # The adapter starts Godot several times (version, compile, tests) and ProcDump follows one process:
+            # start a new watcher each time until the tests are over.
+            ( while [ ! -f stop.flag ]; do
+                /c/procdump/procdump64.exe -accepteula -g -b -e -t -n 2 -w godot.windows.editor.double.x86_64.mono.exe 'C:\dumps' >> procdump.log 2>&1
+              done ) &
             watcher=$!
             sleep 2
             timeout 200 dotnet test game/Horyzont.Game.csproj --no-build --settings game/.runsettings --filter "FullyQualifiedName~TerrainEditTests&FullyQualifiedName!~ReloadFromStream" -- RunConfiguration.TreatNoTestsAsError=true > test.log 2>&1
             rc=$?
-            # ProcDump ends with the process; killing it early would lose the dump which it is writing.
-            for i in $(seq 1 60); do kill -0 $watcher 2>/dev/null || break; sleep 1; done
-            kill $watcher 2>/dev/null
-            tr -d '\000' < procdump.log | tr -d '\r' > procdump.txt
+            # Time to finish the last dump, then stop the watcher which waits for a next process.
+            sleep 5
+            touch stop.flag
+            MSYS_NO_PATHCONV=1 taskkill /F /IM procdump64.exe > /dev/null 2>&1
+            wait $watcher
+            tr -d '\000' < procdump.log | tr -d '\r' | grep -E 'Process:|Exception|Dump [0-9]|Process Exit' > procdump.txt
             exit_line=$(grep -o 'ends with exit code: .*' test.log)
             dumps=$(ls /c/dumps/*.dmp 2>/dev/null | wc -l)
             if [ -n "$exit_line" ]; then
               crashed=$((crashed + 1))
               echo "DIAG run $runs exit=$rc dumps=$dumps $exit_line"
-              sed -n '/Press Ctrl-C/,$p' procdump.txt | grep -v '^ *$' | head -n 30 | sed 's/^/DIAG procdump: /'
+              head -n 60 procdump.txt | sed 's/^/DIAG procdump: /'
               ls -l /c/dumps | sed 's/^/DIAG files: /'
               if [ $analysed -lt 2 ]; then
-                # The first dump is the exception when there was one, otherwise the termination.
-                dump=$(ls -tr /c/dumps/*.dmp 2>/dev/null | head -n 1)
-                [ -n "$dump" ] && { analysed=$((analysed + 1)); analyse "$dump"; }
+                # The dump of an exception when there was one, otherwise the termination of the last process.
+                name=$(grep -A1 -E 'Exception: (80000003|C0000005|C00000FD|C0000374|C0000409)|Unhandled' procdump.txt | grep -oE '[^\\ ]+\.dmp' | tail -n 1)
+                dump="/c/dumps/$name"
+                [ -f "$dump" ] || dump=$(ls -t /c/dumps/*.dmp 2>/dev/null | head -n 1)
+                [ -f "$dump" ] && { analysed=$((analysed + 1)); analyse "$dump"; }
               fi
             elif [ $rc -ne 0 ]; then
               failed=$((failed + 1))
               echo "DIAG run $runs exit=$rc test failure"
             fi
-            [ $runs -eq 1 ] && sed -n '/Press Ctrl-C/,$p' procdump.txt | grep -v '^ *$' | head -n 30 | sed 's/^/DIAG first procdump: /'
+            [ $runs -eq 1 ] && head -n 60 procdump.txt | sed 's/^/DIAG first procdump: /'
           done
           echo "DIAG done engine=$ENGINE runs=$runs exit_crashes=$crashed test_failures=$failed"
           exit 0
