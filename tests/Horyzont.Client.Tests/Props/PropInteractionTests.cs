@@ -114,6 +114,51 @@ public sealed class PropInteractionTests
     }
 
     [Fact]
+    public void AimedProp_NoDigSphereBehindIt()
+    {
+        var rig = new PropRig();
+        rig.Held.ToolTier = 1;
+        var aim = rig.AimAt(rig.Add(PropKindV1.Rock, 2.5f), 0.3f);
+
+        rig.Controller.Update(Input(), aim, 0);
+
+        Assert.NotNull(rig.Interaction.Prompt);
+        Assert.Equal(ToolPreviewKind.None, rig.Controller.Preview.Kind);
+
+        // Filling stays possible over a prop, so it keeps its preview.
+        rig.Controller.Update(new ToolInputFrame(false, false, false, true, null, 0, 0, 0, 0, 0), aim, 1);
+        Assert.Equal(ToolPreviewKind.Sphere, rig.Controller.Preview.Kind);
+    }
+
+    [Fact]
+    public void PressThatStartedOnAProp_DoesNotDigOnAfterTheHarvest()
+    {
+        var rig = new PropRig();
+        rig.Held.ToolTier = 1;
+        var rock = rig.Add(PropKindV1.Rock, 2.5f);
+        var aim = rig.AimAt(rock, 0.3f);
+
+        rig.Controller.Update(Input(pressed: true), aim, 0);
+        rig.MarkHarvested(rock);
+        rig.Controller.Update(Input(held: true), aim, 40);
+        Assert.IsType<PropHitIntent>(Assert.Single(rig.Sender.Intents));
+
+        // Releasing and pressing again digs.
+        rig.Controller.Update(Input(), aim, 50);
+        rig.Controller.Update(Input(pressed: true), aim, 80);
+        Assert.IsType<TerrainToolIntent>(rig.Sender.Intents[^1]);
+
+        // A dig that only sweeps over a prop goes on after it.
+        var other = rig.Add(PropKindV1.Rock, 2.5f, lateral: 2f);
+        var sweep = rig.AimAt(other, 0.3f);
+        rig.Controller.Update(Input(held: true), sweep, 120);
+        Assert.IsType<PropHitIntent>(rig.Sender.Intents[^1]);
+        rig.MarkHarvested(other);
+        rig.Controller.Update(Input(held: true), sweep, 160);
+        Assert.IsType<TerrainToolIntent>(rig.Sender.Intents[^1]);
+    }
+
+    [Fact]
     public void LocalProgress_CountsHits_ResetsOnHarvest()
     {
         var rig = new PropRig();
