@@ -2,6 +2,7 @@ using System.Numerics;
 
 using Horyzont.Core.Ids;
 using Horyzont.Core.World;
+using Horyzont.Core.World.Blocks;
 using Horyzont.Core.World.Constructs;
 using Horyzont.Core.World.Terrain;
 
@@ -38,7 +39,8 @@ public static class ShelterEvaluator
         {
             var local = ShelterDirections.Local(i);
             var direction = (x * local.X) + (y * local.Y) + (z * local.Z);
-            if (ConstructRaycast.Raycast(state.Constructs, frame, origin, direction, rules.ShelterRayMeters, out _)
+            // No block content on purpose: an open door stops the ray like any other block (K6-34, DO USTALENIA-8).
+            if (ConstructRaycast.Raycast(state.Constructs, BlockContentTable.Empty, frame, origin, direction, rules.ShelterRayMeters, out _)
                 || terrain.Raycast(planet, origin, direction, rules.ShelterRayMeters, out _))
             {
                 hits++;
