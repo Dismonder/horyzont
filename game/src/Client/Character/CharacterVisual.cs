@@ -10,7 +10,8 @@ namespace Horyzont.Game.Client.Character;
 /// <see cref="PlayerBody.Visual"/>. It only reads the body (mode, velocity, up) and never feeds anything back, so the server and the
 /// prediction do not depend on it. The model turns towards the horizontal movement (the body itself keeps the camera yaw), plays
 /// the animation that matches the movement mode and speed, and lights the jetpack exhaust (<c>JetFlame</c>) while flying or taking
-/// off. The multitool (<c>Multitool</c>) stays in the right hand.
+/// off. The multitool (<c>Multitool</c>) is holstered on the right hip during locomotion. The asset also contains
+/// Draw, UseTool and Holster animations; this movement controller does not trigger them.
 /// </summary>
 public sealed partial class CharacterVisual : Node3D
 {

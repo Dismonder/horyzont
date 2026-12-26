@@ -24,7 +24,7 @@ Nic z tego pakietu nie trafia do symulacji, dziennika, zapisu ani sieci:
 
 | Część | Pliki |
 | --- | --- |
-| Postać „Explorer” (egzoszkielet w stylu NMS: gładki kombinezon z modyfikatora Skin z wagami automatycznymi, warstwowy pancerz, hełm z wizjerem, plecak z jetpackiem i płomieniem `JetFlame`, komputer na nadgarstku, rękawice z palcami, `Multitool` w dłoni; 26 kości z obojczykami, palcami i palcami stóp; animacje Idle, Walk, Run, Sprint, Jump, Fall, Fly) | `tools/art/explorer_character.py` → `game/assets/characters/explorer.glb`; `game/src/Client/Character/CharacterVisual.cs` |
+| Postać „Explorer” (pustynny wędrowiec: kremowe ubranie i ceramiczne osłony na ciemnym kombinezonie, rdzawoczerwony szal, peleryna i tabard ze znakami, skórzana uprząż i ładownice, hełm z jednym cyjanowym pierścieniem wizjera, plecak z `JetFlame`, komputer na prawym nadgarstku; `Multitool` w kaburze na prawym biodrze; 36 kości, w tym 26 pierwotnych oraz kości tkanin i narzędzia; 10 animacji: Idle, Walk, Run, Sprint, Jump, Fall, Fly, Draw, UseTool, Holster) | `tools/art/explorer_character.py` → `game/assets/characters/explorer.glb`; `game/src/Client/Character/CharacterVisual.cs` |
 | Teren: tekstury z szumu (9 warstw) i malowanie powierzchni | `game/src/Planet/Rendering/PlanetTerrainMaterial.cs`, `game/shaders/planet_terrain.gdshader`, `PlanetLook.cs` |
 | Niebo, mgła, gwiazdy obracające się ze słońcem, kolor słońca o świcie i zmierzchu, mgła pod wodą | `game/shaders/planet_sky.gdshader`, `PlanetSky.cs`, `ClientDayNight.cs` |
 | Ocean (fale, kolor od głębokości, piana przy brzegu) | `game/shaders/planet_ocean.gdshader`, `PlanetOcean.cs` |
@@ -36,7 +36,7 @@ Podgląd `--planet-preview` używa tego samego nieba i oświetlenia, więc nadaj
 
 ## Pochodzenie zasobów
 
-Oba modele powstają w całości ze skryptów Blendera w `tools/art/` (stałe ziarna, bez zewnętrznych tekstur ani modeli), tekstury terenu z szumu w kodzie. Odtworzenie:
+Oba modele powstają w całości ze skryptów Blendera w `tools/art/` (stałe ziarna, bez zewnętrznych tekstur ani modeli), tekstury terenu z szumu w kodzie. Geometria i tekstury postaci są własną pracą proceduralną; projekt wizualny nawiązuje do obrazu koncepcyjnego dostarczonego przez właściciela, z uzupełnieniem niewidocznych stron na podstawie jego nagrania. Materiały referencyjne nie są przechowywane w repozytorium ani osadzane w modelu. Dwa zestawy map postaci (kolor bazowy, normalna, ORM, po 1024²) są wypalane przez Cycles na CPU i osadzane w pliku GLB. Opcjonalne `--reference <png>` tworzy porównanie w katalogu podglądu. Odtworzenie:
 
 ```
 blender --background --factory-startup --python tools/art/explorer_character.py -- --out game/assets/characters/explorer.glb --preview <katalog>
