@@ -18,8 +18,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       # Engine run of branch build/godot-4.8 whose artifacts are under test.
-      ENGINE_RUN: "51917774754"
-      REPRO_ROUNDS: "0"
+      ENGINE_RUN: "51923265292"
+      REPRO_ROUNDS: "10"
       ROUNDS: "20"
     defaults:
       run:
