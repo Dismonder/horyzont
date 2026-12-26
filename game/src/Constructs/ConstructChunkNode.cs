@@ -168,6 +168,13 @@ public sealed partial class ConstructChunkNode : Node3D
         }
     }
 
+    /// <summary>What was handed to one instance of a mesh part. For engine tests: a headless engine keeps no instance data of a MultiMesh.</summary>
+    internal (Transform3D Transform, Color Custom) ModelInstance(string model, string part, int index)
+    {
+        var item = _modelBatches[$"{model}/{part}"].Items[index];
+        return (item.Transform, item.Custom);
+    }
+
     /// <summary>Replaces the collision shape (main thread); building the shape is the costliest step of a chunk update.</summary>
     /// <param name="points">Triangle points from <see cref="ChunkMeshUploader.Prepare"/>.</param>
     public void ApplyCollision(Vector3[] points)

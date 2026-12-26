@@ -47,11 +47,9 @@ public class BlockModelTests
         AssertThat(multiMesh.InstanceCount).IsEqual(2);
         AssertThat(multiMesh.TransformFormat).IsEqual(MultiMesh.TransformFormatEnum.Transform3D);
         AssertThat(multiMesh.UseCustomData).IsTrue();
-        AssertThat(multiMesh.GetInstanceTransform(0)).IsEqual(new Transform3D(Basis.Identity, new Vector3(2.5, 3.5, 4.5)));
-        AssertThat(multiMesh.GetInstanceTransform(1)).IsEqual(new Transform3D(
+        AssertThat(chunk.ModelInstance("ghost", "body", 0).Transform).IsEqual(new Transform3D(Basis.Identity, new Vector3(2.5, 3.5, 4.5)));
+        AssertThat(chunk.ModelInstance("ghost", "body", 1).Transform).IsEqual(new Transform3D(
             new Basis(new Vector3(0, 0, -1), new Vector3(1, 0, 0), new Vector3(0, -1, 0)), new Vector3(5.5, 6.5, 7.5)));
-        AssertThat(multiMesh.GetAabb().HasPoint(new Vector3(2.5, 3.5, 4.5))).IsTrue();
-        AssertThat(multiMesh.GetAabb().HasPoint(new Vector3(5.5, 6.5, 7.5))).IsTrue();
 
         w.Set(id, first, Ghost, orientation: 1);
         await Settle(scene, w);
@@ -111,7 +109,7 @@ public class BlockModelTests
             await Settle(scene, w);
             AssertThat(ReferenceEquals(body, Batch(chunk, "lamp", "body"))).IsTrue();
             AssertThat(ReferenceEquals(glass, Batch(chunk, "lamp", "glass"))).IsTrue();
-            var custom = glass.Multimesh.GetInstanceCustomData(0);
+            var custom = chunk.ModelInstance("lamp", "glass", 0).Custom;
             AssertThat(Math.Abs(custom.R - linear.R) < 0.001f).IsTrue();
             AssertThat(Math.Abs(custom.G - linear.G) < 0.001f).IsTrue();
             AssertThat(Math.Abs(custom.B - linear.B) < 0.001f).IsTrue();
