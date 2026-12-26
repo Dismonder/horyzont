@@ -329,7 +329,7 @@ def rechart(part, mapping):
     for i, f in enumerate(part.f):
         for suffix, name in mapping.items():
             if f[4].endswith(suffix):
-                part.f[i] = (*f[:4], name, *f[5:])
+                part.f[i] = (*f[:4], name, *f[5:8], f[4])
                 break
     return part
 
@@ -491,7 +491,9 @@ def ring(flat, inner, z, up, mat, key):
         corners = [outer[i], outer[(i + 1) % 8], inside[(i + 1) % 8], inside[i]]
         a = math.atan2(corners[0][1] + corners[1][1], corners[0][0] + corners[1][0])
         uvs = [(x * -math.sin(a) + y * math.cos(a), x * math.cos(a) + y * math.sin(a)) for x, y in corners]
+        first = len(part.f)
         part.poly([part.vert((x, y, z), normal) for x, y in corners], uvs, key, mat)
+        part.f[first:] = [(*f, f"ring{i}") for f in part.f[first:]]
     return part
 
 
@@ -504,7 +506,7 @@ def plate(flat, z0, z1, chamfer, mat, key, bottom=None, top=None):
         if chart.endswith(":side"):
             shift = math.floor((sum(v for _, v in uv) / 3) / (step + 1e-6)) * step
             uv = tuple((u, max(0.0, min(step, v - shift))) for u, v in uv)
-        part.f[i] = (a, b, c, uv, chart, material, edge, priority)
+            part.f[i] = (a, b, c, uv, chart, material, edge, priority, f"side{shift:.3f}")
     part.f = [f for f in part.f if not f[4].endswith((":cap0", ":cap1"))]
     out = [part]
     for inner, z, up in ((bottom, z0, False), (top, z1, True)):
@@ -522,8 +524,9 @@ def lamp():
     k = "lamp/"
     out = plate(0.92, -0.4998, -0.425, 0.016, "paint_lamp", k + "base", top=0.72)
     out += plate(0.78, -0.427, -0.385, 0.012, "paint_lamp", k + "step", top=0.56)
-    out += plate(0.82, 0.305, 0.362, 0.014, "paint_lamp", k + "brim", bottom=0.64, top=0.72)
-    out += quarters(-0.387, [(0.335, 0.0), (0.335, 0.026), (0.318, 0.040), (0.298, 0.040), (0.292, 0.020)], 10, "brass", k + "seat")
+    out += plate(0.82, 0.305, 0.362, 0.014, "paint_lamp", k + "brim", bottom=0.60, top=0.70)
+    out += quarters(-0.387, [(0.335, 0.0), (0.335, 0.026), (0.318, 0.040), (0.298, 0.040), (0.292, 0.020), (0.235, 0.020)],
+                    10, "brass", k + "seat")
     out += quarters(0.36, [(0.385, 0.0), (0.345, 0.030), (0.245, 0.066), (0.160, 0.078)], 10, "paint_lamp", k + "hood")
     out += quarters(0.434, [(0.165, 0.0), (0.165, 0.024), (0.195, 0.028), (0.19, 0.040), (0.075, 0.052), (0.0, 0.054)], 8,
                     "paint_lamp", k + "cap")
@@ -554,7 +557,10 @@ def lamp():
     for part in out:
         for i, f in enumerate(part.f):
             if f[4].startswith(k + "hoop"):
-                part.f[i] = (*f[:3], tuple((u % 0.575, v) for u, v in f[3]), *f[4:])
+                tile = sum(u for u, _ in f[3]) / 3 // 0.575
+                # Clamped, not wrapped: a corner a hair before the tile boundary would stretch its triangle over the whole chart.
+                uv = tuple((max(0.0, min(0.575, u - tile * 0.575)), v) for u, v in f[3])
+                part.f[i] = (*f[:3], uv, *f[4:], f"tile{tile:.0f}")
 
     profile = [(0.0, -0.372), (0.22, -0.372), (0.262, -0.362), (0.284, -0.338), (0.292, -0.30), (0.300, -0.14), (0.302, 0.0),
                (0.300, 0.12), (0.292, 0.22), (0.282, 0.258), (0.262, 0.285), (0.225, 0.302), (0.12, 0.314), (0.0, 0.318)]

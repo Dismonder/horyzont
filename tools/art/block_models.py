@@ -30,6 +30,8 @@ import block_sources  # noqa: E402
 
 TEXTURES = ("blocks_albedo", "blocks_normal", "blocks_orm")
 TRIANGLE_BUDGET = 6000
+PASSES = 4  # surfaces of a shared chart that are baked, see bake_picks
+UV_LAYERS = tuple(f"atlas{turn or ''}" for turn in range(PASSES))
 LAMP_COLOUR = block_materials.lin("#FFD9A0")[:3]
 
 
@@ -49,20 +51,24 @@ def parse_args():
 
 def make_object(name, parts, atlas, material_of, offset=(0, 0, 0), bake=False, location=(0, 0, 0)):
     """One object from parts. For the bake, faces that only reuse texels are moved off the image (they still cast occlusion)."""
-    verts, normals, faces, uv_atlas, uv_src, materials, slot_of = [], [], [], [], [], [], {}
+    verts, normals, faces, uv_src, materials, slot_of = [], [], [], [], [], {}
+    layers = UV_LAYERS if bake else UV_LAYERS[:1]
+    uv_atlas = [[] for _ in layers]
     edge, variation, grime = [], [], []
     offset = Vector(offset)
     for part, standing in parts:
         base = len(verts)
         verts += [p + offset for p in part.v]
         normals += [tuple(n) for n in part.n]
-        for a, b, c, uv, chart, material, is_edge, _priority in part.f:
+        for face in part.f:
+            a, b, c, uv, chart, material, is_edge = face[:7]
             faces.append((base + a, base + b, base + c))
-            primary = atlas.is_primary(part, chart)
+            on_image = [not bake or atlas.is_primary(part, face, turn) for turn in range(len(layers))]
             shift = (block_kit.stable_random(chart, "u") * 0.8, block_kit.stable_random(chart, "v") * 0.8)
             for corner in uv:
                 (u, v), (x, y) = atlas.uvs(part, chart, corner)
-                uv_atlas.extend((u if primary or not bake else u + 2.0, v))
+                for data, on in zip(uv_atlas, on_image):
+                    data.extend((u if on else u + 2.0, v))
                 uv_src.extend((x + shift[0], y + shift[1]))
             slot = material_of(material)
             if slot.name not in slot_of:
@@ -74,9 +80,10 @@ def make_object(name, parts, atlas, material_of, offset=(0, 0, 0), bake=False, l
 
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(verts, [], faces)
-    for layer in ("atlas", "src") if bake else ("atlas",):
+    for layer in layers + ("src",) if bake else layers:
         mesh.uv_layers.new(name=layer)
-    mesh.uv_layers["atlas"].data.foreach_set("uv", uv_atlas)
+    for layer, data in zip(layers, uv_atlas):
+        mesh.uv_layers[layer].data.foreach_set("uv", data)
     if bake:
         mesh.uv_layers["src"].data.foreach_set("uv", uv_src)
         for attribute, values in (("edge", edge), ("var", variation), ("grime", grime)):
@@ -138,6 +145,64 @@ def bake_layout(items):
     return out
 
 
+def bake_picks(items, atlas):
+    """The surfaces of every chart that are baked, one per pass, each as unlike those before it as possible.
+
+    What stands next to one of them (lock, band, door leaf) does not stand next to the others. The bake keeps the lightest
+    texel of all passes, so that no surface carries the shadow of something that is only next to another one."""
+    charts = {}  # chart -> {instance: (object, door state, normal)}
+    for name, parts, *_ in bake_layout(items):
+        for part in parts:
+            for face in part.f:
+                if face[4] != block_kit.HIDDEN:
+                    a, b, c = (part.v[i] for i in face[:3])
+                    n = (b - a).cross(c - a)
+                    axis = max(range(3), key=lambda i: abs(n[i]))
+                    charts.setdefault(face[4], {}).setdefault(
+                        block_kit.instance(part, face), (name, name.split("_")[0], (axis, n[axis] > 0)))
+    for chart, instances in charts.items():
+        picks = atlas.picks[chart] = [atlas.primary[chart]]
+        while len(picks) < min(PASSES, len(instances)):
+            used = [instances[key] for key in picks]
+            picks.append(min((key for key in instances if key not in picks),
+                             key=lambda key: [sum(u[i] == instances[key][i] for u in used) for i in (2, 1, 0)]))
+    return charts
+
+
+def check_charts(items, atlas, charts):
+    """No two baked triangles or charts share texels, and a chart used by both door states is baked in both."""
+    problems = []
+    for turn in range(PASSES):
+        baked = {}
+        for _name, parts, *_ in bake_layout(items):
+            for part in parts:
+                for face in part.f:
+                    if face[4] != block_kit.HIDDEN and atlas.is_primary(part, face, turn):
+                        baked.setdefault(face[4], []).append([atlas.uvs(part, face[4], uv)[1] for uv in face[3]])
+        for chart, triangles in baked.items():
+            area = sum(overlap_area(a, b) for i, a in enumerate(triangles) for b in triangles[i + 1:]) * 1e4
+            if area > 1.0:
+                problems.append(f"baked twice {chart} {area:.0f} cm2 in pass {turn}")
+    rects = list(atlas.rects.items())
+    for i, (chart, (x, y, w, h, _)) in enumerate(rects):
+        for other, (x2, y2, w2, h2, _t) in rects[i + 1:]:
+            if x < x2 + w2 and x2 < x + w and y < y2 + h2 and y2 < y + h:
+                problems.append(f"charts overlap {chart} {other}")
+    for chart, instances in charts.items():
+        states = {state for _, state, _ in instances.values() if state in ("closed", "open")}
+        missed = states - {instances[key][1] for key in atlas.picks[chart]}
+        if missed:
+            problems.append(f"moving occluder {chart}: {'/'.join(missed)} not baked")
+    return sorted(set(problems))
+
+
+def read_pixels(image):
+    width, height = image.size
+    pixels = numpy.empty(width * height * 4, dtype=numpy.float32)
+    image.pixels.foreach_get(pixels)
+    return pixels.reshape(height, width, 4)
+
+
 def bake(items, atlas, args):
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
@@ -180,15 +245,35 @@ def bake(items, atlas, args):
     scene.render.bake.margin = 16
     scene.render.bake.margin_type = "EXTEND"
     os.makedirs(args.out, exist_ok=True)
-    for image_name, pass_name, kind, samples in (("blocks_albedo", "albedo", "EMIT", args.samples // 2),
-                                                 ("blocks_orm", "orm", "EMIT", args.samples),
-                                                 ("blocks_normal", "normal", "NORMAL", 24)):
+    mesh = bake_objects[0].data
+
+    def bake_one(image_name, pass_name, kind, samples, turn):
+        layer = mesh.uv_layers[UV_LAYERS[turn]]
+        mesh.uv_layers.active = layer
+        layer.active_render = True
         for material in bakes.values():
             material.use(pass_name, images[image_name])
         scene.cycles.samples = max(samples, 4)
         bpy.ops.object.bake(type=kind, margin=16, use_clear=False)
-        write_png(images[image_name], os.path.join(args.out, image_name + ".png"), {"albedo": 3, "orm": 4, "normal": 2}[pass_name])
-        print("BAKED", image_name, flush=True)
+        print("BAKED", image_name, "pass", turn, flush=True)
+
+    merged = None
+    for turn in range(PASSES):
+        bake_one("blocks_albedo", "albedo", "EMIT", args.samples // 2, turn)
+        bake_one("blocks_orm", "orm", "EMIT", args.samples, turn)
+        albedo, orm = (read_pixels(images[name]) for name in ("blocks_albedo", "blocks_orm"))
+        if merged is None:
+            merged = albedo, orm
+            continue
+        # Take this pass where its surface is clearly less occluded; the ramp hides the step and ignores sample noise.
+        weight = numpy.clip((orm[..., 0:1] - merged[1][..., 0:1] - 0.04) / 0.12, 0.0, 1.0)
+        print("MERGED pass", turn, f"{float((weight > 0.5).mean()):.1%} of the texels lightened", flush=True)
+        merged = tuple(old + weight * (new - old) for old, new in zip(merged, (albedo, orm)))
+    for name, pixels, step in (("blocks_albedo", merged[0], 3), ("blocks_orm", merged[1], 4)):
+        images[name].pixels.foreach_set(pixels.ravel())
+        write_png(images[name], os.path.join(args.out, name + ".png"), step)
+    bake_one("blocks_normal", "normal", "NORMAL", 24, 0)
+    write_png(images["blocks_normal"], os.path.join(args.out, "blocks_normal.png"), 2)
 
 
 def write_png(image, path, step):
@@ -636,10 +721,15 @@ def main():
         export(items, atlas, args.out)
         items = {name: build() for name, build in block_items.ITEMS.items()}
         atlas = block_kit.Atlas([parts for objects in items.values() for parts in objects.values()], args.size)
+        charts = bake_picks(items, atlas)
+        chart_problems = check_charts(items, atlas, charts)
+        print("ATLAS chart check:", "; ".join(chart_problems) or "OK", flush=True)
         bpy.ops.wm.read_factory_settings(use_empty=True)
         bake(items, atlas, args)
     if args.stage in ("all", "audit"):
         report, problems = audit_exports(args.out)
+        if args.stage == "all":
+            problems += chart_problems
         atlas_info = {"density_px_per_m": round(atlas.density), "used": round(atlas.used, 3)} if args.stage == "all" else {}
         total = sum(os.path.getsize(os.path.join(args.out, f)) for f in os.listdir(args.out))
         report = {"atlas": atlas_info, "total_bytes": total, "objects": report, "problems": problems}

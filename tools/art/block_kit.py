@@ -15,7 +15,7 @@ HIDDEN = "_hidden"
 
 
 class Part:
-    """Triangles of one primitive. A face is (i0, i1, i2, (uv0, uv1, uv2), chart, material, edge, priority)."""
+    """Triangles of one primitive. A face is (i0, i1, i2, (uv0, uv1, uv2), chart, material, edge, priority[, tag])."""
 
     def __init__(self):
         self.v, self.n, self.f = [], [], []
@@ -49,6 +49,11 @@ class Part:
                 b, c, uv = c, b, (uv[0], uv[2], uv[1])
             out.f.append((a, b, c, uv, *rest))
         return out
+
+
+def instance(part, face):
+    """Faces of one part that fill their chart once. A tag tells apart faces of the same part that share texels."""
+    return id(part), face[8] if len(face) > 8 else face[4]
 
 
 def turned(parts, quarter_turns):
@@ -442,10 +447,12 @@ def rounded_box(x, y, z, radius, steps, mat, key, prio=1.0, hidden=(), low=()):
                 grid.append(row)
             chart, material = (HIDDEN, "dark") if name in hidden else (f"{key}:{'xyz'[axis]}", mat)
             density = prio * (0.7 if name in low else 1.0)
+            first = len(part.f)
             for j in range(len(s2) - 1):
                 for i in range(len(s1) - 1):
                     quad = [grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]]
                     part.poly([q[0] for q in quad], [q[1] for q in quad], chart, material, 0.0, density)
+            part.f[first:] = [(*f, name) for f in part.f[first:]]  # the two sides are baked in turns, never together
     return part
 
 
@@ -535,15 +542,16 @@ class Atlas:
         self.extent, self.primary, prio = {}, {}, {}
         for parts in groups:
             for part in parts:
-                for *_, uv, chart, _mat, _edge, priority in ((f[0], f[1], f[2], *f[3:]) for f in part.f):
+                for face in part.f:
+                    uv, chart, priority = face[3], face[4], face[7]
                     e = self.extent.setdefault((id(part), chart), [1e9, 1e9, -1e9, -1e9])
                     for u, v in uv:
                         e[0], e[1], e[2], e[3] = min(e[0], u), min(e[1], v), max(e[2], u), max(e[3], v)
-                    self.primary.setdefault(chart, id(part))
+                    self.primary.setdefault(chart, instance(part, face))
                     prio[chart] = max(prio.get(chart, 0.0), priority)
         self.metres = {}
         for chart, owner in self.primary.items():
-            e = self.extent[owner, chart]
+            e = self.extent[owner[0], chart]
             self.metres[chart] = FIXED_SIZES.get(chart) or (max(e[2] - e[0], 0.004), max(e[3] - e[1], 0.004))
         lo, hi = 100.0, 2000.0
         best = None
@@ -560,9 +568,11 @@ class Atlas:
             raise RuntimeError("the charts do not fit into the atlas")
         self.density, self.prio, self.rects = lo, prio, best
         self.used = sum(r[2] * r[3] for r in best.values()) / (size * size)
+        self.picks = {chart: [key] for chart, key in self.primary.items()}  # chart -> the instance baked in each pass
 
-    def is_primary(self, part, chart):
-        return self.primary[chart] == id(part)
+    def is_primary(self, part, face, turn=0):
+        picks = self.picks[face[4]]
+        return picks[turn % len(picks)] == instance(part, face)
 
     def uvs(self, part, chart, uv):
         """(atlas uv 0..1, chart metres) for one corner."""
