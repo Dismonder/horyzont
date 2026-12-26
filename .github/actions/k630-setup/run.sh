@@ -5,7 +5,7 @@ language="$1"
 shift
 mkdir -p shots
 log="shots/game.log"
-timeout 1800 "$EDITOR_EXE" --path game --audio-driver Dummy --rendering-driver vulkan --position 0,0 --resolution 1600x900 \
+timeout 3000 "$EDITOR_EXE" --path game --audio-driver Dummy --rendering-driver vulkan --position 0,0 --resolution 1600x900 \
   --language "$language" -- --solo --data-dir "$RUNNER_TEMP/k630-data" "$@" > "$log" 2>&1
 echo "game exit code $?"
 tail -n 150 "$log"

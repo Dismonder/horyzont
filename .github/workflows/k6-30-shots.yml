@@ -32,10 +32,7 @@ jobs:
           - { shot: door, lang: pl }
           - { shot: lamp, lang: pl }
           - { shot: blocks, lang: pl }
-          - { shot: prompts, lang: pl }
-          - { shot: chest-wood, lang: pl }
           - { shot: chest-metal, lang: pl }
-          - { shot: chest-wood, lang: en }
     runs-on: windows-latest
     timeout-minutes: 60
     steps:

@@ -116,7 +116,12 @@ public static class PlanetFlora
         Add("BroadleafAutumn", 3, 0.0012f, 22f, land + 10f, trees - 20f, 0.7f, 1.2f, 1f, Ground.Any, 1f / 180f, -0.25f, snap: true, offset: -0.2f);
 
         // Undergrowth near the player.
-        Add("Bush", 1, 0.02f, 30f, land + 1f, trees + 10f, 0.6f, 1.4f, 0.4f, Ground.Any, 1f / 90f, 0.1f, snap: true);
+        // Temporary (screenshots only, never merged): bushes scatter through placed blocks and hide them.
+        if (System.Environment.GetEnvironmentVariable("K630_SHOT") is null)
+        {
+            Add("Bush", 1, 0.02f, 30f, land + 1f, trees + 10f, 0.6f, 1.4f, 0.4f, Ground.Any, 1f / 90f, 0.1f, snap: true);
+        }
+
         Add("Grass", 0, 0.9f, 32f, land, snow - 10f, 0.7f, 1.4f, 0.6f, Ground.Dirt, 1f / 40f, 0.3f, shadows: false);
         Add("GrassFlowersYellow", 0, 0.05f, 25f, land + 1f, trees, 0.8f, 1.2f, 0.7f, Ground.Dirt, 1f / 30f, -0.2f, shadows: false);
         Add("GrassFlowersPink", 0, 0.04f, 25f, land + 1f, trees, 0.8f, 1.2f, 0.7f, Ground.Dirt, 1f / 25f, -0.3f, shadows: false);

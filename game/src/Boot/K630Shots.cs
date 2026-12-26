@@ -128,11 +128,17 @@ public sealed partial class K630Shots(GameComposition game, string shot, string 
     private async Task DoorAsync()
     {
         var (ground, forward, _) = await FreeCameraSiteAsync(2f);
-        SetSun(Day(ground, forward));
-
         var door = Place(ground, forward, Door);
         SetBlock(door, 0, 1, 0, Door);
         Frame(door);
+
+        // Light the face the camera looks at: the sun is up and as far towards that face as the day cycle allows.
+        var up = TerrainMath.UpAt(ground);
+        var normal = NumVector3.Transform(NumVector3.UnitZ, door.Rotation);
+        SetSun(sun => NumVector3.Dot(sun, up) > 0.35f
+            ? NumVector3.Dot(sun, normal) + (0.3f * NumVector3.Dot(sun, up))
+            : NumVector3.Dot(sun, up) - 2f);
+        GD.Print($"K630 door face normal {normal}, up {up}");
 
         Look(door.Local(1.9f, 1.7f, 4.8f), door.Local(0.5f, 1.3f, 0.5f), 55f);
         await SaveAsync("door-closed");
