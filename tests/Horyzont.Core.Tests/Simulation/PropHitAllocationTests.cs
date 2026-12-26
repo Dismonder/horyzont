@@ -57,6 +57,29 @@ public sealed class PropHitAllocationTests
     }
 
     [Fact]
+    public void RepeatedSightRefusal_DoesNotAllocate()
+    {
+        var f = new PropWorldFixture();
+        var tree = f.FindProp(PropKindV1.Pine);
+        f.StandBeside(tree, 3f);
+        Assert.True(f.Hit(tree.Id).IsAccepted);
+
+        // The eye is inside the terrain, so every point of the trunk is tried and none is in sight.
+        f.StandUnderground(tree, 3f);
+        var refused = new (PropHitIntent Intent, RejectReason Reason, int Player)[]
+        {
+            (new PropHitIntent(PropWorldFixture.Planet, tree.Id, 0), RejectReason.NoLineOfSight, 1),
+        };
+        f.Sim.Ticks(15);
+        Run(f, refused);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Run(f, refused);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0, allocated);
+    }
+
+    [Fact]
     public void RepeatedBandRefusal_SamplesSurfaceOnce_AndDoesNotAllocate()
     {
         var f = new PropWorldFixture();
