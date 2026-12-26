@@ -7,7 +7,7 @@
     <!-- Libraries -->
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.12" />
     <PackageVersion Include="System.IO.Hashing" Version="10.0.12" />
-    <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.12" />
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="11.0.1" />
     <PackageVersion Include="LiteNetLib" Version="2.1.4" />
     <PackageVersion Include="Steamworks.NET" Version="2024.8.0" />
     <!-- Tests -->
