@@ -348,6 +348,10 @@ public class PropsSoloTests
 
                 var body = characters.GetNode<Horyzont.Game.Character.PlayerBody>($"Body_{self.Value}");
                 body.Place(direction * (radius + 0.3f), NumVector3.Zero, body.BodyRotation, MovementMode.Walking, false);
+
+                // A remote client learns about the move from the next snapshots and then loads the ground there; a slow machine needs a while.
+                await Fixture.WaitUntil(() => NumVector3.Distance(Player.PredictedFeet, prop.Anchor) < 3.5f, 10);
+                await Fixture.WaitTerrainIdle(10, 30);
                 var tick = Tools.Ticks + 60;
                 await Fixture.WaitUntil(() => Tools.Ticks >= tick, 20);
                 if (Tools.Props?.Prompt is { } prompt && Tools.Props.HasTarget && NumVector3.Distance(Player.PredictedFeet, prop.Anchor) < 3.5f
