@@ -1,0 +1,31 @@
+Subject: Finish pending C# finalizers before the script bindings are released
+
+On shutdown CSharpLanguage::finalize() asks DisposablesTracker to dispose the
+live wrappers and then releases the native script bindings and GDMono. Wrappers
+that the GC has already collected are not in that loop, so their finalizers can
+run on the finalizer thread while the main thread tears the bindings down. In
+builds with DEBUG_ENABLED that ends the process (exit code 0x80000003):
+
+  FATAL: Condition "csharp_lang && !csharp_lang->script_bindings.is_empty()" is true.
+
+raised by CSharpLanguage::_instance_binding_free_callback on the finalizer
+thread. Collect and wait for the finalizers at the end of the managed shutdown
+callback, as GodotPlugins does before it unloads an assembly.
+
+diff --git a/modules/mono/glue/GodotSharp/GodotSharp/Core/DisposablesTracker.cs b/modules/mono/glue/GodotSharp/GodotSharp/Core/DisposablesTracker.cs
+index 0ae3e1e..b24a379 100644
+--- a/modules/mono/glue/GodotSharp/GodotSharp/Core/DisposablesTracker.cs
++++ b/modules/mono/glue/GodotSharp/GodotSharp/Core/DisposablesTracker.cs
+@@ -20,6 +20,12 @@ namespace Godot
+             {
+                 ExceptionUtils.LogException(e);
+             }
++
++            // The loops in OnGodotShuttingDownImpl skip wrappers that the GC has already collected, so their
++            // finalizers may still be pending. The native side releases the script bindings right after this
++            // method, and a finalizer that runs at the same time can crash the process.
++            GC.Collect();
++            GC.WaitForPendingFinalizers();
+         }
+ 
+         private static void OnGodotShuttingDownImpl()

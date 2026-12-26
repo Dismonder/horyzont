@@ -25,7 +25,7 @@ Wymagania budowania Godota dla `linuxbsd` według dokumentacji „Compiling for 
 ## Kroki
 
 1. `git clone` repozytorium, potem `git lfs pull`.
-2. Zbuduj silnik: `python tools/engine/build.py all`. Pierwsze budowanie trwa 1–2 h; kolejne bez zmian w `engine/engine.json`, `engine/patches/` i `tools/engine/build.py` nic nie przebudowują. Łatki z `engine/patches/voxel/*.patch` są nakładane na Voxel Tools po klonowaniu, w kolejności nazw; nieudana łatka przerywa budowanie.
+2. Zbuduj silnik: `python tools/engine/build.py all`. Pierwsze budowanie trwa 1–2 h; kolejne bez zmian w `engine/engine.json`, `engine/patches/` i `tools/engine/build.py` nic nie przebudowują. Łatki z `engine/patches/godot/*.patch` są nakładane na Godota, a z `engine/patches/voxel/*.patch` na Voxel Tools, po klonowaniu, w kolejności nazw; nieudana łatka przerywa budowanie.
 3. Sprawdź silnik: `python tools/engine/build.py smoke` musi wypisać `SMOKE OK`.
 4. Zbuduj i przetestuj rozwiązanie: `dotnet build Horyzont.sln`, potem `dotnet test Horyzont.sln --filter "Category!=Soak&Category!=Manual"`.
 5. Otwórz `game/project.godot` edytorem z `engine/out/<klucz>/` (plik `godot.windows.editor.double.x86_64.mono.exe`).
