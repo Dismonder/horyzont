@@ -529,6 +529,7 @@ public sealed partial class GameComposition
         tools.Inventory = inventory;
         tools.BlockEntities = new SharedBlockEntities(() => server.State); // the world is shared with the server: its block states are read directly
         tools.DigAccepted += inventory.OnDigAccepted;
+        tools.HarvestYieldLost += inventory.OnHarvestYieldLost;
         if (env.Render)
         {
             tools.AddChild(new TerrainToolPreview(tools));

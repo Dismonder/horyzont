@@ -24,7 +24,7 @@ public sealed class MeshSurface : IDisposable
     /// <summary>Texture coordinates (cell units in the plane of a cube face).</summary>
     public ReadOnlySpan<Vector2> Uvs => _uvs.AsSpan();
 
-    /// <summary>Uv2.X = layer in the block texture array (material id − 1).</summary>
+    /// <summary>Uv2.X = layer in the block texture array (material id − 1); Uv2.Y = 1 on a lit light block, else 0.</summary>
     public ReadOnlySpan<Vector2> Uv2 => _uv2.AsSpan();
 
     /// <summary>Triangle indices, three per triangle.</summary>
@@ -45,12 +45,12 @@ public sealed class MeshSurface : IDisposable
         _indices.Clear();
     }
 
-    internal void AddVertex(Vector3 position, Vector3 normal, Vector2 uv, float layer)
+    internal void AddVertex(Vector3 position, Vector3 normal, Vector2 uv, float layer, float glow)
     {
         _positions.Add(position);
         _normals.Add(normal);
         _uvs.Add(uv);
-        _uv2.Add(new Vector2(layer, 0));
+        _uv2.Add(new Vector2(layer, glow));
     }
 
     internal void AddIndex(int index) => _indices.Add(index);

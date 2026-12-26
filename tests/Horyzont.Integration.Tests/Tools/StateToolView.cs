@@ -5,6 +5,7 @@ using Horyzont.Client.Tools;
 using Horyzont.Core.Ids;
 using Horyzont.Core.Simulation;
 using Horyzont.Core.World;
+using Horyzont.Core.World.Blocks;
 using Horyzont.Core.World.Constructs;
 using Horyzont.Core.World.Terrain;
 
@@ -22,7 +23,7 @@ internal sealed class StateToolView(WorldState state, ITerrainService terrain, P
         terrain.Raycast(planet, origin, direction, maxDistance, out hit);
 
     public bool RaycastConstructs(PlanetId planet, Vector3 origin, Vector3 direction, float maxDistance, out ConstructHit hit) =>
-        ConstructRaycast.Raycast(state.Constructs, FrameRef.Of(planet), origin, direction, maxDistance, out hit);
+        ConstructRaycast.Raycast(state.Constructs, BlockContentTable.Empty, FrameRef.Of(planet), origin, direction, maxDistance, out hit);
 
     public bool TryGetConstruct(EntityId construct, [NotNullWhen(true)] out Construct? value) => state.Constructs.TryGet(construct, out value);
 

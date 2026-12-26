@@ -2,10 +2,13 @@ using System.Globalization;
 
 using GdUnit4;
 
+using Horyzont.Client.Inventory;
 using Horyzont.Client.Props;
 using Horyzont.Client.Tools;
 using Horyzont.Core.Intents;
+using Horyzont.Core.Items;
 using Horyzont.Core.Motion;
+using Horyzont.Core.Operations;
 using Horyzont.Core.Props;
 using Horyzont.Core.Protocol.Messages;
 using Horyzont.Game.Boot;
@@ -25,6 +28,7 @@ namespace Horyzont.Game.Tests.Props;
 /// K6-31 D5, no window: the hand and the multitool hit the props of the layout V1 in a real solo game (and host game) with the real
 /// terrain, the real server and the dummy renderer of a headless run. The player is put next to a prop the renderer drew and looks at
 /// its foot; three presses of the hand break a rock, and the rock disappears from the drawing, the stone arrives in the inventory.
+/// The "Inventory full" warning of a harvest that loses yield is also checked on a remote client of a dedicated server.
 /// </summary>
 [TestSuite]
 public class PropsSoloTests
@@ -95,6 +99,58 @@ public class PropsSoloTests
         AssertThat(await rig.Fixture.StopAsync()).IsTrue();
     }
 
+    [TestCase(Timeout = 600000)]
+    [RequireGodotRuntime]
+    public async Task Solo_HarvestWithoutRoom_Warns_HarvestThatFitsDoesNot()
+    {
+        await using var scene = EngineTestScene.Create();
+        var rig = await Rig.StartAsync(scene, host: false);
+        await HarvestRocksWithAFillingBag(rig);
+        AssertThat(await rig.Fixture.StopAsync()).IsTrue();
+    }
+
+    [TestCase(Timeout = 600000)]
+    [RequireGodotRuntime]
+    public async Task Remote_HarvestWithoutRoom_Warns_HarvestThatFitsDoesNot()
+    {
+        await using var scene = EngineTestScene.Create();
+        var rig = await Rig.StartRemoteAsync(scene);
+        AssertThat(rig.Composition.PropStates is SharedPropStates).IsFalse();
+        await HarvestRocksWithAFillingBag(rig);
+        AssertThat(await rig.Fixture.StopAsync()).IsTrue();
+        AssertThat(await rig.Server!.StopAsync()).IsTrue();
+    }
+
+    // Three rocks of two stones each into an inventory with room for three: the first fits, the second loses one, the third loses both.
+    private static async Task HarvestRocksWithAFillingBag(Rig rig)
+    {
+        rig.Composition.Inventory!.Selection.SelectSlot(0); // the multitool of the start kit: two hits break a rock
+        AssertThat(await rig.Fixture.WaitUntil(() => rig.Tools.Settings?.Tool == ToolKind.TerrainManipulator, 10)).IsTrue();
+        var full = await rig.FillInventoryAsync(stoneRoom: 3);
+
+        await HarvestRockAsync(rig, full - 1, warns: false);
+        await HarvestRockAsync(rig, full, warns: true);
+        await HarvestRockAsync(rig, full, warns: true);
+    }
+
+    private static async Task HarvestRockAsync(Rig rig, int stoneAfter, bool warns)
+    {
+        var rock = await rig.AimAtAsync(p => p.Kind == PropKindV1.Rock);
+        AssertThat(rock is not null).IsTrue();
+        rig.Replies.Clear();
+        rig.LostAfterReplies.Clear();
+        rig.Script.Repeat = () => ToolRig.Frame(primaryHeld: true);
+        AssertThat(await rig.Fixture.WaitUntil(() => rig.Replies.Any(r => r.AppliedOpId.Value > 0), 30)).IsTrue();
+        rig.Script.Repeat = null;
+
+        // The first hit only wore the rock; the warning comes with the reply that carries the harvest, never before.
+        var harvest = rig.Replies.FindIndex(r => r.AppliedOpId.Value > 0);
+        AssertThat(harvest > 0).IsTrue();
+        AssertThat(string.Join(',', rig.LostAfterReplies)).IsEqual(warns ? harvest.ToString(CultureInfo.InvariantCulture) : string.Empty);
+        AssertThat(rig.Composition.Inventory!.Feed.Active.Any(t => t.Kind == PickupToastKind.InventoryFull)).IsEqual(warns);
+        AssertThat(await rig.Fixture.WaitUntil(() => rig.StoneCount() == stoneAfter, 20)).IsTrue();
+    }
+
     private static async Task HitRockWithTheHand(Rig rig)
     {
         var state = rig.Composition.Server!.State;
@@ -131,11 +187,12 @@ public class PropsSoloTests
 
     private sealed class Rig
     {
-        private Rig(ModeFixture fixture)
+        private Rig(ModeFixture fixture, ModeFixture? server)
         {
             Fixture = fixture;
+            Server = server;
             Composition = fixture.Composition;
-            Tools = Composition.Tools!;
+            Tools = Composition.Tools ?? Composition.RemoteTools!;
             Player = Composition.LocalPlayer!;
             Renderer = Composition.PropRenderer!;
             Tools.InputSource = Script;
@@ -143,7 +200,12 @@ public class PropsSoloTests
 
         public ModeFixture Fixture { get; }
 
+        /// <summary>The dedicated server of a remote client; null when the server runs inside the client's composition.</summary>
+        public ModeFixture? Server { get; }
+
         public GameComposition Composition { get; }
+
+        private GameComposition ServerSide => Server?.Composition ?? Composition;
 
         public ToolNode Tools { get; }
 
@@ -155,6 +217,9 @@ public class PropsSoloTests
 
         public List<IntentReply> Replies { get; } = [];
 
+        /// <summary>For every lost yield, the number of replies answered before the one that reported it.</summary>
+        public List<int> LostAfterReplies { get; } = [];
+
         public static async Task<Rig> StartAsync(EngineTestScene scene, bool host)
         {
             var dir = ModeFixture.NewDirectory();
@@ -162,13 +227,30 @@ public class PropsSoloTests
             var mode = host
                 ? new[] { "--host", "--bind", "127.0.0.1", "--port", ModeFixture.NextPort().ToString(CultureInfo.InvariantCulture) }
                 : new[] { "--solo" };
-            var fixture = await ModeFixture.StartRenderedAsync(scene, dir, false, [.. mode, .. common]);
-            if (fixture.StartExit is not null || !await fixture.WaitInGame() || !await fixture.WaitUntil(() => fixture.Composition.LocalPlayer!.IsActive, 120))
+            return await ReadyAsync(await ModeFixture.StartRenderedAsync(scene, dir, false, [.. mode, .. common]), null);
+        }
+
+        public static async Task<Rig> StartRemoteAsync(EngineTestScene scene)
+        {
+            var serverDir = ModeFixture.NewDirectory();
+            var clientDir = ModeFixture.NewDirectory();
+            var port = ModeFixture.NextPort();
+            var config = Path.Combine(serverDir, "server.json");
+            File.WriteAllText(config, ModeFixture.SimpleConfig(port));
+            var server = await ModeFixture.StartWithCharactersAsync(scene, serverDir, false, false, "--server", "--config", config, "--data-dir", serverDir);
+            var client = await ModeFixture.StartRenderedAsync(
+                scene, clientDir, false, "--connect", "127.0.0.1:" + port.ToString(CultureInfo.InvariantCulture), "--profile", Path.Combine(clientDir, "profile.json"));
+            return await ReadyAsync(client, server);
+        }
+
+        private static async Task<Rig> ReadyAsync(ModeFixture fixture, ModeFixture? server)
+        {
+            if (fixture.StartExit is not null || !await fixture.WaitInGame(120) || !await fixture.WaitUntil(() => fixture.Composition.LocalPlayer!.IsActive, 180))
             {
                 throw new InvalidOperationException("The game did not reach the playing state.");
             }
 
-            var rig = new Rig(fixture);
+            var rig = new Rig(fixture, server);
             if (!await fixture.WaitTerrainIdle())
             {
                 throw new InvalidOperationException("The terrain did not settle.");
@@ -190,6 +272,7 @@ public class PropsSoloTests
             // The hand: the empty last slot of the hotbar (the multitool of the start kit is in the first).
             rig.Composition.Inventory!.Selection.SelectSlot(9);
             rig.Tools.IntentAnswered += (reply, _) => rig.Replies.Add(reply);
+            rig.Tools.HarvestYieldLost += () => rig.LostAfterReplies.Add(rig.Replies.Count);
             if (!await fixture.WaitUntil(() => rig.Renderer.BuiltRegions >= 30 && rig.Renderer.PendingJobs == 0, 120)
                 || !await fixture.WaitUntil(() => rig.Tools.Controller is not null, 30))
             {
@@ -206,6 +289,33 @@ public class PropsSoloTests
             Composition.Inventory!.Inventory.TryGetTypeId(StoneKey, out var type) ? Composition.Inventory.Inventory.CountOf(type) : 0;
 
         /// <summary>
+        /// Fills every empty slot of the bag and the hotbar on the server, the first with a stone stack short of <paramref name="stoneRoom"/>
+        /// items and the rest with full wood stacks. Returns the stone count of a full stack.
+        /// </summary>
+        public async Task<int> FillInventoryAsync(int stoneRoom)
+        {
+            var inventory = Composition.Inventory!.Inventory;
+            AssertThat(await Fixture.WaitUntil(() => inventory.Bag is not null && inventory.Hotbar is not null, 30)).IsTrue();
+            AssertThat(inventory.TryGetTypeId(StoneKey, out var stone)).IsTrue();
+            AssertThat(inventory.TryGetTypeId("core:wood", out var wood)).IsTrue();
+            AssertThat(inventory.TryGetDef(stone, out var stoneDef)).IsTrue();
+            AssertThat(inventory.TryGetDef(wood, out var woodDef)).IsTrue();
+            var empty = new[] { inventory.Hotbar!, inventory.Bag! }
+                .SelectMany(c => c.Slots.Select((stack, slot) => (stack, At: new SlotRef(c.Id, (ushort)slot))))
+                .Where(s => s.stack.IsEmpty).Select(s => s.At).ToList();
+            var simulation = ServerSide.Server!.Simulation;
+            simulation.ApplyServerOperation(
+                new ItemCreateOp(empty[0], stone, (ushort)(stoneDef!.MaxStack - stoneRoom), stoneDef.MaxStack, ItemSource.Admin));
+            foreach (var slot in empty.Skip(1))
+            {
+                simulation.ApplyServerOperation(new ItemCreateOp(slot, wood, woodDef!.MaxStack, woodDef.MaxStack, ItemSource.Admin));
+            }
+
+            AssertThat(await Fixture.WaitUntil(() => !inventory.Hotbar!.Slots.Concat(inventory.Bag!.Slots).Any(s => s.IsEmpty), 30)).IsTrue();
+            return stoneDef.MaxStack;
+        }
+
+        /// <summary>
         /// Puts the player 2 m in front of a prop that fits the predicate, facing it, and waits for the hint; tries the nearest candidates in
         /// turn (a slope or a neighbour may hide the foot of one). Returns the prop that is aimed at, or null.
         /// </summary>
@@ -217,7 +327,7 @@ public class PropsSoloTests
             var states = Composition.PropStates!;
             var candidates = found.Where(p => fits(p) && !states.IsHarvested(planet, p.Id))
                 .OrderBy(p => NumVector3.Distance(p.Anchor, Player.PredictedFeet)).Take(15).ToList();
-            var characters = Composition.ServerCharacters!;
+            var characters = ServerSide.ServerCharacters!;
             var self = Composition.Client!.Hello!.YourPlayer;
             foreach (var prop in candidates)
             {
@@ -231,7 +341,7 @@ public class PropsSoloTests
 
                 forward = NumVector3.Normalize(forward);
                 var direction = NumVector3.Normalize(prop.Anchor - (forward * 2f));
-                if (!Composition.TerrainFactory!.Terrain!.Service.TrySampleGeneratedSurface(planet, direction, out var radius))
+                if (!ServerSide.TerrainFactory!.Terrain!.Service.TrySampleGeneratedSurface(planet, direction, out var radius))
                 {
                     continue;
                 }
