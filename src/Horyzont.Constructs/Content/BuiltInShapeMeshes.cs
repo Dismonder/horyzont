@@ -1,6 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 
+using Horyzont.Core.World.Constructs;
+
 namespace Horyzont.Constructs.Content;
 
 /// <summary>Prefab shapes shipped with the game: <c>builtin:slab</c> and <c>builtin:slope</c>.</summary>
@@ -57,7 +59,7 @@ public static class BuiltInShapeMeshes
     private static ShapeMesh DoorOpen()
     {
         var b = new Builder();
-        const float t = 0.1f;
+        const float t = DoorPanel.Thickness;
         b.Quad(new(t, 0, 0), new(t, 1, 0), new(t, 1, 1), new(t, 0, 1)); // +X
         b.Quad(new(0, 0, 1), new(0, 1, 1), new(0, 1, 0), new(0, 0, 0)); // -X
         b.Quad(new(0, 1, 0), new(0, 1, 1), new(t, 1, 1), new(t, 1, 0)); // +Y

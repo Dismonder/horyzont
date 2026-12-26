@@ -138,7 +138,7 @@ public sealed partial class GameComposition
         BlockPrediction = prediction;
         tools.Initialize(
             Client!,
-            hello => new RemoteToolWorldView(hello, RemoteTerrain, mirror, replication.Entities),
+            (hello, content) => new RemoteToolWorldView(hello, RemoteTerrain, content, mirror, replication.Entities),
             () => new CompositeEditPrediction(prediction, TerrainPrediction),
             LocalPlayer!, new GameRules(), _env.Loggers);
         tools.BlockDefinitions = ShipBlockDefinitions(BlockContentLoader.Load());
@@ -146,6 +146,7 @@ public sealed partial class GameComposition
         {
             tools.Inventory = inventory;
             tools.DigAccepted += inventory.OnDigAccepted;
+            tools.HarvestYieldLost += inventory.OnHarvestYieldLost;
         }
 
         tools.BlockEntities = BlockEntities;

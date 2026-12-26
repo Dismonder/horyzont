@@ -46,7 +46,7 @@ public sealed class BlockInteractionTests
     }
 
     /// <summary>The constructs of a world state, a sphere for the terrain.</summary>
-    private sealed class StateWorldView(WorldState state) : IToolWorldView
+    private sealed class StateWorldView(WorldState state, BlockContentTable content) : IToolWorldView
     {
         public bool TryGetPlanet(PlanetId planet, [NotNullWhen(true)] out PlanetParams? parameters) => state.Planets.TryGet(planet, out parameters);
 
@@ -54,7 +54,7 @@ public sealed class BlockInteractionTests
             new FakeTerrainService().Raycast(planet, origin, direction, maxDistance, out hit);
 
         public bool RaycastConstructs(PlanetId planet, Vector3 origin, Vector3 direction, float maxDistance, out ConstructHit hit) =>
-            ConstructRaycast.Raycast(state.Constructs, FrameRef.Of(planet), origin, direction, maxDistance, out hit);
+            ConstructRaycast.Raycast(state.Constructs, content, FrameRef.Of(planet), origin, direction, maxDistance, out hit);
 
         public bool TryGetConstruct(EntityId construct, [NotNullWhen(true)] out Construct? value) => state.Constructs.TryGet(construct, out value);
 
@@ -75,7 +75,9 @@ public sealed class BlockInteractionTests
         public Rig(bool crafting = false, bool hazards = false)
         {
             State = hazards ? WorldFactory.CreateWithHazards(players: 2) : crafting ? WorldFactory.CreateWithCrafting(players: 2) : WorldFactory.CreateWithFunctionalBlocks(players: 2);
-            Sim = new ServerSimulation(State, new FakeTerrainService(), new InMemoryJournal(), new GameRules(), NullLogger<ServerSimulation>.Instance);
+            var content = hazards ? HazardBlocks.ContentFor(State) : crafting ? CraftingBlocks.ContentFor(State) : FunctionalBlocks.ContentFor(State);
+            Sim = new ServerSimulation(
+                State, new FakeTerrainService(), new InMemoryJournal(), new GameRules(), NullLogger<ServerSimulation>.Instance, content);
             Pending = new PendingIntentTracker(NoEditPrediction.Instance, NullLogger<PendingIntentTracker>.Instance);
             Inventory = new InventoryFixture();
             Chests = new ChestSession(Inventory.Inventory, Sender, Sent.Add, NullLogger<ChestSession>.Instance);
@@ -85,8 +87,7 @@ public sealed class BlockInteractionTests
                 Inventory.Inventory, Entities, SurvivalContentFactory.CreateTestWithRecipes(), Sender, Sent.Add, ReadTick, new GameRules(),
                 NullLogger<StationSession>.Instance);
             Interaction = new BlockInteraction(
-                new StateWorldView(State), Sender, Pending, hazards ? HazardBlocks.ContentFor(State) : crafting ? CraftingBlocks.ContentFor(State) : FunctionalBlocks.ContentFor(State), Entities, Chests,
-                _me, new GameRules(), Crafting, Stations);
+                new StateWorldView(State, content), Sender, Pending, content, Entities, Chests, _me, new GameRules(), Crafting, Stations);
         }
 
         public WorldState State { get; }
@@ -126,9 +127,17 @@ public sealed class BlockInteractionTests
         public void Replicate(CellPos cell, BlockEntityState state) =>
             Entities.Apply(new BlockEntityStates(FunctionalBlocks.Construct, [new BlockEntityEntry(cell, state)]));
 
-        public static AimRay AimAt(CellPos cell, float distance = 2f)
+        /// <summary>Toggles both blocks of the door column on the server.</summary>
+        public void SetDoor(byte state)
         {
-            var to = _origin + new Vector3(cell.X + 0.5f, cell.Y + 0.5f, cell.Z + 0.5f);
+            SetState(FunctionalBlocks.DoorLowCell, FunctionalBlocks.DoorType, state);
+            SetState(FunctionalBlocks.DoorHighCell, FunctionalBlocks.DoorType, state);
+        }
+
+        /// <summary>A ray along +Z (tilted down a little) at the cell; <paramref name="across"/> is the x of the aimed point inside it.</summary>
+        public static AimRay AimAt(CellPos cell, float distance = 2f, float across = 0.5f)
+        {
+            var to = _origin + new Vector3(cell.X + across, cell.Y + 0.5f, cell.Z + 0.5f);
             var from = to + new Vector3(0, 0.1f, -distance - 0.5f);
             return new AimRay(WorldFactory.HomePlanet, from, Vector3.Normalize(to - from), -Vector3.UnitZ, from - new Vector3(0, 1.62f, 0));
         }
@@ -244,13 +253,33 @@ public sealed class BlockInteractionTests
     {
         var rig = new Rig();
         rig.SetState(FunctionalBlocks.DoorLowCell, FunctionalBlocks.DoorType, 1);
-        var aim = Rig.AimAt(FunctionalBlocks.DoorLowCell);
+        var aim = Rig.AimAt(FunctionalBlocks.DoorLowCell, across: 0.05f);
 
         rig.Interaction.Observe(aim);
 
         Assert.Equal(BlockPromptKind.CloseDoor, rig.Interaction.Prompt?.Kind);
         Assert.Equal(BlockInteractionResult.Sent, rig.Interaction.Interact(aim, 5));
         Assert.Equal(BlockInteractAction.Toggle, Assert.IsType<BlockInteractIntent>(Assert.Single(rig.Sender.Intents)).Action);
+    }
+
+    [Theory]
+    [InlineData((byte)0, BlockPromptKind.OpenDoor, RejectReason.NoLineOfSight)]
+    [InlineData((byte)1, BlockPromptKind.SwitchLightOn, RejectReason.None)]
+    public void AimThroughADoorway_PromptAndServerAgree(byte door, BlockPromptKind prompt, RejectReason reason)
+    {
+        var rig = new Rig();
+        var lamp = new CellPos(3, 1, 1);
+        rig.Sim.ApplyServerOperation(new BlockSetOp(FunctionalBlocks.Construct, lamp, BlockState.Create(FunctionalBlocks.LampType, 0)));
+        rig.SetDoor(door);
+        var aim = Rig.AimAt(lamp);
+        Assert.True(rig.State.Players.TryGet(_me, out var player));
+        Assert.True(rig.Sim.UpdatePlayerKinematics(_me, player.Frame, player.ParentSeq, aim.Feet, Quaternion.Identity, 0f));
+
+        rig.Interaction.Observe(aim);
+        var result = rig.Sim.Submit(_me, new BlockInteractIntent(FunctionalBlocks.Construct, lamp, BlockInteractAction.Toggle));
+
+        Assert.Equal(new BlockPrompt(prompt, FunctionalBlocks.Construct, door == 0 ? FunctionalBlocks.DoorLowCell : lamp), rig.Interaction.Prompt);
+        Assert.Equal(reason, result.Reason);
     }
 
     [Fact]

@@ -901,7 +901,9 @@ internal sealed class IntentValidator(
         }
 
         var direction = toTarget / distance;
-        if (ConstructRaycast.Raycast(state.Constructs, FrameRef.Of(planet), eye, direction, distance + SightEpsilon, out var hit)
+        // The target stops the sight as a whole cell; another open door only with its panel (K6-30).
+        if (ConstructRaycast.Raycast(
+                state.Constructs, content, FrameRef.Of(planet), eye, direction, distance + SightEpsilon, construct, cell, out var hit)
             && (hit.Construct != construct || hit.Cell != cell)
             && hit.Distance < distance - SightEpsilon)
         {

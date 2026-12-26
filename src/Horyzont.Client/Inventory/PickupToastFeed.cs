@@ -89,6 +89,10 @@ public sealed class PickupToastFeed
         _digAtMs = nowMs;
     }
 
+    /// <summary>A harvest lost some of its yield (K6-31 D11): warns at once, also when a part of the yield arrived.</summary>
+    /// <param name="nowMs">The current time in milliseconds.</param>
+    public void OnYieldLost(long nowMs) => ShowWarning(nowMs);
+
     /// <summary>Resolves the pending dig and removes expired toasts; call once per frame.</summary>
     /// <param name="nowMs">Current time in milliseconds.</param>
     public void Update(long nowMs)
