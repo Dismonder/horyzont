@@ -245,13 +245,14 @@ public class ChestUiTests
         var server = rig.Composition.Server!;
         AssertThat(await rig.Fixture.WaitUntil(() => rig.Tools.Interaction is not null)).IsTrue();
 
-        // A one-block door construct around the point the crosshair meets the ground, so the eye ray reaches it first.
+        // A one-block door construct around the point the crosshair meets the ground, so the eye ray reaches it first. The point is
+        // inside the panel the open door has on its -X wall: an open door is aimed at only there (K6-30).
         var state = server.State;
         AssertThat(state.BlockTypes.TryGetId("core:wood_door", out var doorType)).IsTrue();
         var id = state.EntityIds.PeekNext();
         var cell = new CellPos(0, 0, 0);
         server.Simulation.ApplyServerOperation(new ConstructCreateOp(
-            id, FrameRef.Of(state.HomePlanet), rig.Tools.Preview.Center - new System.Numerics.Vector3(0.5f, 0.5f, 0.5f), System.Numerics.Quaternion.Identity,
+            id, FrameRef.Of(state.HomePlanet), rig.Tools.Preview.Center - new System.Numerics.Vector3(DoorPanel.Thickness / 2, 0.5f, 0.5f), System.Numerics.Quaternion.Identity,
             cell, BlockState.Create(doorType, 0)));
 
         AssertThat(await rig.Fixture.WaitUntil(() => rig.Tools.Interaction!.Prompt?.Kind == BlockPromptKind.OpenDoor)).IsTrue();
@@ -288,12 +289,26 @@ public class ChestUiTests
 
         AssertThat(await rig.Fixture.WaitUntil(() => rig.Tools.Interaction!.Prompt?.Kind == BlockPromptKind.OpenChest)).IsTrue();
 
+        // Aiming at the chest: no dig sphere, no "something is in the way" beside its prompt, the material by its translated name.
+        AssertThat(await rig.Fixture.WaitUntil(() => rig.Tools.Preview.Kind == ToolPreviewKind.None)).IsTrue();
+        await scene.WaitFrames(2);
+        var hud = rig.Tools.GetNode<ToolHud>("ToolHud");
+        var parts = hud.GetChildren().OfType<Label>().ToArray(); // the text and the crosshair
+        AssertThat(parts.Length).IsEqual(2);
+        AssertThat(parts.All(part => part.Visible)).IsTrue();
+        AssertThat(hud.Text).NotContains(hud.Tr(ToolHud.RejectKey(RejectReason.NoLineOfSight)));
+        AssertThat(hud.Text).NotContains("core:stone");
+
         rig.Script.Press(new ToolInputFrame(false, false, false, false, null, 0, 0, 0, 0, 0, false, BlockInteract: true));
         AssertThat(await rig.Fixture.WaitUntil(() => inventory.Chests.IsOpen && inventory.IsOpen)).IsTrue();
         AssertThat(inventory.Chests.OpenContainer!.Size).IsEqual(20);
+        await scene.WaitFrames(2);
+        AssertThat(parts.Any(part => part.Visible)).IsFalse();
 
         inventory.Close();
         AssertThat(inventory.Chests.IsOpen).IsFalse();
+        await scene.WaitFrames(2);
+        AssertThat(parts.All(part => part.Visible)).IsTrue();
     }
 
     [TestCase(Timeout = 60000)]
