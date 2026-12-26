@@ -236,6 +236,16 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # The trx has only the exit code of a Godot which died; its last message is in Godot's own log.
+      - name: Upload Godot logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: godot-logs-${{ runner.os }}-${{ matrix.part }}
+          path: ~/AppData/Roaming/Godot/app_userdata/*/logs/*.log
+          if-no-files-found: ignore
+          retention-days: 14
+
   game:
     # The ruleset of main requires this exact check name.
     name: game (windows-latest)
