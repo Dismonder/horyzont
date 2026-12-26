@@ -11,9 +11,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        hold: ["0", "1"]
-        load: ["0", "3"]
-        copy: [a, b]
+        include:
+          - { hold: "0", load: "3", copy: a }
+          - { hold: "0", load: "3", copy: b }
+          - { hold: "1", load: "3", copy: a }
     runs-on: windows-latest
     timeout-minutes: 25
     env:
@@ -44,12 +45,14 @@ jobs:
         env:
           GODOT_BIN: ${{ github.workspace }}/engine-ci/editor/godot.windows.editor.double.x86_64.mono.console.exe
           WALK_HOLD: ${{ matrix.hold }}
+          HORYZONT_RECON_OUT: ${{ github.workspace }}/walk-diag.txt
           LOAD: ${{ matrix.load }}
         run: |
           for i in $(seq 1 "$LOAD"); do python -c "
           import time
           end = time.time() + 600
           while time.time() < end: pass" & done
-          dotnet test game/Horyzont.Game.csproj --no-build --settings game/.runsettings --filter "FullyQualifiedName~WalkTests.PlayerBody_Walk2km" --logger "console;verbosity=detailed" -- RunConfiguration.TreatNoTestsAsError=true > walk.log 2>&1; rc=$?
-          grep -E "WALKDIAG|Passed|Failed|but is" walk.log || tail -n 40 walk.log
+          dotnet test game/Horyzont.Game.csproj --no-build --settings game/.runsettings --filter "FullyQualifiedName~WalkTests.PlayerBody_Walk2km" --logger "console;verbosity=detailed" -- RunConfiguration.TreatNoTestsAsError=true > walk.log 2>&1 && rc=0 || rc=$?
+          cat walk-diag.txt || true
+          grep -E "^ *(Passed|Failed) Horyzont|but is" walk.log || tail -n 40 walk.log
           exit $rc

@@ -98,7 +98,7 @@ public class WalkTests
 
         var travelled = Vector3.Distance(run.Start, run.Body.Feet);
         Record($"noise_walk jumps={run.Monitor.JumpCount} buried={buried} travelled_m={travelled.ToString("F0", CultureInfo.InvariantCulture)} on_floor={run.FloorTicks}/{run.WalkTicks} up_mismatch={run.UpMismatches}");
-        GD.Print($"WALKDIAG end jumps={run.Monitor.JumpCount} held={run.HeldTicks} travelled_m={travelled:F0} on_floor={run.FloorTicks}/{run.WalkTicks} buried={buried}");
+        Record($"WALKDIAG end jumps={run.Monitor.JumpCount} held={run.HeldTicks} travelled_m={travelled:F0} on_floor={run.FloorTicks}/{run.WalkTicks} buried={buried}");
         AssertThat(travelled).IsGreater(150f);
         AssertThat(run.Monitor.JumpCount).IsEqual(0);
         AssertThat(buried).IsEqual(0);
@@ -231,7 +231,7 @@ public class WalkTests
             if (!ready && !_saidNotReady)
             {
                 _saidNotReady = true;
-                GD.Print($"WALKDIAG first not-ready tick={WalkTicks} from_start_m={Vector3.Distance(Start, feet):F1} on_floor={Body.OnFloor}");
+                Record($"WALKDIAG first not-ready tick={WalkTicks} from_start_m={Vector3.Distance(Start, feet):F1} on_floor={Body.OnFloor}");
             }
 
             if (!ready && Hold)
@@ -269,13 +269,13 @@ public class WalkTests
             if (_off == 120 && !_saidFall)
             {
                 _saidFall = true;
-                GD.Print($"WALKDIAG falling for 120 ticks at tick={WalkTicks} from_start_m={Vector3.Distance(Start, after):F1} height_vs_start={after.Length() - Start.Length():F1} ready={ready}");
+                Record($"WALKDIAG falling for 120 ticks at tick={WalkTicks} from_start_m={Vector3.Distance(Start, after):F1} height_vs_start={after.Length() - Start.Length():F1} ready={ready}");
             }
 
             if (Monitor.JumpCount > 0 && !_saidJump)
             {
                 _saidJump = true;
-                GD.Print($"WALKDIAG first jump tick={WalkTicks} angle={Monitor.LastJumpAngle:F4} distance={Monitor.LastJumpDistance:F3} height_vs_start={after.Length() - Start.Length():F1} ready={ready}");
+                Record($"WALKDIAG first jump tick={WalkTicks} angle={Monitor.LastJumpAngle:F4} distance={Monitor.LastJumpDistance:F3} height_vs_start={after.Length() - Start.Length():F1} ready={ready}");
             }
             OnTick?.Invoke(tick);
         }
