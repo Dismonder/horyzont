@@ -18,7 +18,7 @@ jobs:
         # Linux CI off until a free Linux runner exists (owner decision 2026-10-09, self-hosted Windows only).
         # os: [windows-latest, ubuntu-latest]
         os: [windows-latest]
-    runs-on: [self-hosted, Windows, X64]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
@@ -43,7 +43,7 @@ jobs:
   # The Windows editor exports both release builds (engine-windows-editor + the release templates from engine.yml on main).
   release-windows:
     name: generator report (Windows editor and release)
-    runs-on: [self-hosted, Windows, X64]
+    runs-on: windows-latest
     timeout-minutes: 60
     permissions:
       actions: read
