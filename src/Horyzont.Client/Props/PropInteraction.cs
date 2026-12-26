@@ -45,6 +45,9 @@ public sealed class PropInteraction(PropPicker picker, IPropStateView states, Su
     /// <summary>Gets a value indicating whether the tool in hand is strong enough for the aimed prop.</summary>
     public bool CanHit => Prompt is { Kind: not PropPromptKind.ToolTierTooLow };
 
+    /// <summary>Gets what the aimed prop gives when harvested; null when no prop is aimed at.</summary>
+    public IReadOnlyList<PropYield>? AimedYield => _def?.Yield;
+
     /// <summary>Looks at the crosshair; call once per tick before the press is handled.</summary>
     /// <param name="aim">The aim.</param>
     /// <param name="world">World view.</param>

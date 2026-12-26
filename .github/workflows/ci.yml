@@ -28,7 +28,7 @@ jobs:
         # Linux CI off until a free Linux runner exists (owner decision 2026-10-09, self-hosted Windows only).
         # os: [windows-latest, ubuntu-latest]
         os: [windows-latest]
-    # Public repo: GitHub-hosted runners are free, and this keeps the self-hosted runner free for the Godot jobs.
+    # Public repo: GitHub-hosted runners are free.
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -55,24 +55,30 @@ jobs:
       - name: Self-test of the frame difference tool (K5-22)
         run: python -I tools/space/frame_diff.py --self-test
 
-  game:
-    # Needs the engine from engine.yml on main: the build-and-test runners above have no engine packages.
-    name: game (${{ matrix.os }})
+  game-part:
+    # Needs the engine from engine.yml (the PR branch's own build, else main): build-and-test above has no engine packages.
+    # Three machines of about equal length. "rest" takes every suite the others do not name, so a new test area is never skipped.
+    name: game part ${{ matrix.part }}
     strategy:
       fail-fast: false
       matrix:
+        os: [windows-latest]
+        editor-artifact: [engine-windows-editor]
+        editor: [godot.windows.editor.double.x86_64.mono.console.exe]
+        part: [character, space, rest]
         include:
-          - os: windows-latest
-            editor-artifact: engine-windows-editor
-            editor: godot.windows.editor.double.x86_64.mono.console.exe
+          - part: character
+            filter: FullyQualifiedName~Horyzont.Game.Tests.Character.
+          - part: space
+            filter: FullyQualifiedName~Horyzont.Game.Tests.Space.|FullyQualifiedName~Horyzont.Game.Tests.Frames.|FullyQualifiedName~Horyzont.Game.Tests.Ships.
+          - part: rest
+            filter: FullyQualifiedName!~Horyzont.Game.Tests.Character.&FullyQualifiedName!~Horyzont.Game.Tests.Space.&FullyQualifiedName!~Horyzont.Game.Tests.Frames.&FullyQualifiedName!~Horyzont.Game.Tests.Ships.
           # Linux CI off until a free Linux runner exists (owner decision 2026-10-09, self-hosted Windows only).
           # - os: ubuntu-latest
           #   editor-artifact: engine-linux-editor
           #   editor: godot.linuxbsd.editor.double.x86_64.mono
-    # Public repo: never run fork pull requests on the self-hosted runner (it is the owner's PC).
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, Windows, X64]
-    timeout-minutes: 45
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
     permissions:
       actions: read
       contents: read
@@ -111,11 +117,20 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Download engine from the last successful engine.yml run on main
+      - name: Download engine from engine.yml (this branch first, then main)
+        env:
+          HEAD_BRANCH: ${{ github.head_ref }}
         run: |
-          run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow engine.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          # Runs of this repository only: a fork's branch can carry the same name, and its engine must not run here.
+          run_id=""
+          for branch in "$HEAD_BRANCH" main; do
+            [ -n "$branch" ] || continue
+            run_id=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/engine.yml/runs" -f branch="$branch" -f status=success \
+              --jq '[.workflow_runs[] | select(.head_repository.full_name == env.GITHUB_REPOSITORY)][0].id // empty')
+            [ -n "$run_id" ] && break
+          done
           if [ -z "$run_id" ]; then
-            echo "::error::No successful engine.yml run on main; merge K1-01 and let engine.yml finish first."
+            echo "::error::No successful engine.yml run on this branch or main; let engine.yml finish first."
             exit 1
           fi
           echo "engine run $run_id"
@@ -139,6 +154,7 @@ jobs:
         run: dotnet build game/Horyzont.Game.csproj -nologo
 
       - name: Format game
+        if: matrix.part == 'rest'
         run: dotnet format game/Horyzont.Game.csproj --verify-no-changes --no-restore
 
       - name: Boot smoke
@@ -149,25 +165,15 @@ jobs:
           "$editor" --headless --path game -- --smoke | tee boot.log
           grep -q "BOOT OK .*real_t=double" boot.log
 
-      # gdUnit4 uses one fixed machine-wide named pipe (gdunit4-message-pipe). The self-hosted runner shares the PC with
-      # local gdUnit runs; a second run at the same time fails (exit 100) and the adapter then hangs until the session timeout.
-      - name: Wait for a free gdUnit pipe
-        shell: pwsh
-        run: |
-          $deadline = (Get-Date).AddMinutes(30)
-          while (Test-Path '\\.\pipe\gdunit4-message-pipe') {
-            if ((Get-Date) -gt $deadline) { Write-Error 'gdunit4-message-pipe still busy after 30 min'; exit 1 }
-            Write-Host 'gdunit4-message-pipe busy (local gdUnit run), waiting...'
-            Start-Sleep -Seconds 20
-          }
-
       - name: Engine tests (gdUnit4Net, K2-08)
         env:
           GODOT_BIN: ${{ github.workspace }}/engine-ci/editor/${{ matrix.editor }}
-        run: dotnet test game/Horyzont.Game.csproj --settings game/.runsettings --logger "trx;LogFileName=engine-tests.trx" --results-directory game/TestResults
+          TEST_FILTER: ${{ matrix.filter }}
+        run: dotnet test game/Horyzont.Game.csproj --settings game/.runsettings --filter "$TEST_FILTER" --logger "trx;LogFileName=engine-tests.trx" --results-directory game/TestResults -- RunConfiguration.TreatNoTestsAsError=true
 
       # Engine tests (game/tests) run in the real engine without graphics. The required step is the logic tests only.
       - name: Engine tests (in-engine runner, K2-12)
+        if: matrix.part == 'rest'
         run: |
           editor=engine-ci/editor/${{ matrix.editor }}
           "$editor" --headless --path game -- --engine-tests | tee engine-tests.log
@@ -176,6 +182,7 @@ jobs:
       # The 64^3 frame-time tests (--slow) measure wall-clock time on a shared runner (Random35 max frame 41 of 50 ms locally);
       # they report, they do not block, until they were green repeatedly on both runners (K2-12 Odstepstwa).
       - name: Engine tests (in-engine runner, slow, frame-time report)
+        if: matrix.part == 'rest'
         continue-on-error: true
         run: |
           editor=engine-ci/editor/${{ matrix.editor }}
@@ -185,6 +192,7 @@ jobs:
       # Dedicated server smoke (K2-10): console commands, restart with the same state hash, signal, damaged world and backup restore.
       # The Windows runner runs the project with the editor; the exported server is checked on Linux (preset server-linux) below.
       - name: Dedicated server smoke (editor)
+        if: matrix.part == 'rest'
         run: python tools/server_smoke.py --godot engine-ci/editor/${{ matrix.editor }}
 
       # Linux CI off until a free Linux runner exists (owner decision 2026-10-09, self-hosted Windows only).
@@ -202,6 +210,7 @@ jobs:
       #     python tools/server_smoke.py --export build/server-linux/HoryzontServer.x86_64
 
       - name: Generator report
+        if: matrix.part == 'rest'
         env:
           GODOT_BIN: ${{ github.workspace }}/engine-ci/editor/${{ matrix.editor }}
         run: |
@@ -210,6 +219,7 @@ jobs:
           ls generator-report
 
       - name: Upload generator report
+        if: matrix.part == 'rest'
         uses: actions/upload-artifact@v4
         with:
           name: generator-report-${{ runner.os }}-editor
@@ -221,10 +231,25 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: engine-tests-${{ runner.os }}
+          name: engine-tests-${{ runner.os }}-${{ matrix.part }}
           path: game/TestResults/*.trx
           if-no-files-found: ignore
           retention-days: 14
+
+  game:
+    # The ruleset of main requires this exact check name.
+    name: game (windows-latest)
+    needs: game-part
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every part
+        env:
+          RESULT: ${{ needs.game-part.result }}
+        run: |
+          echo "game parts: $RESULT"
+          test "$RESULT" = success
 
   generator-consistency:
     # Linux CI off until a free Linux runner exists (owner decision 2026-10-09, self-hosted Windows only).

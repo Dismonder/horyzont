@@ -148,6 +148,34 @@ public sealed class ClientInventory : IClientSessionListener, IItemTypeKeys
         return HasRoom(Bag) || HasRoom(Hotbar);
     }
 
+    /// <summary>
+    /// True when the whole yield of a harvested object fits the bag and the hotbar: on stacks of its item and in empty slots. True when the
+    /// containers are not known yet. Entries the registry or the content do not know are skipped, as the server skips them.
+    /// </summary>
+    /// <param name="yield">The items of the object.</param>
+    /// <returns>Whether nothing would be lost.</returns>
+    public bool HasRoomFor(IReadOnlyList<PropYield> yield)
+    {
+        ArgumentNullException.ThrowIfNull(yield);
+        if (Bag is null || Hotbar is null)
+        {
+            return true;
+        }
+
+        var stacks = Hotbar.Slots.Concat(Bag.Slots).ToArray();
+        var empty = stacks.Count(stack => stack.IsEmpty);
+        foreach (var entry in yield.GroupBy(y => y.ItemKey, y => (int)y.Count, StringComparer.Ordinal))
+        {
+            if (TryGetTypeId(entry.Key, out var type) && TryGetDef(type, out var def))
+            {
+                var left = entry.Sum() - stacks.Where(s => !s.IsEmpty && s.Type == type).Sum(s => Math.Max(0, def.MaxStack - s.Count));
+                empty -= (Math.Max(0, left) + def.MaxStack - 1) / def.MaxStack;
+            }
+        }
+
+        return empty >= 0;
+    }
+
     /// <inheritdoc />
     public void OnMessage(Message message)
     {

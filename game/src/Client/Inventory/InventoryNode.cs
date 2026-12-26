@@ -403,6 +403,9 @@ public sealed partial class InventoryNode : Node, IClientSessionListener
     /// <summary>Reports that the server accepted a dig of the terrain tool (for the "Inventory full" toast).</summary>
     public void OnDigAccepted() => Feed.OnDigAccepted(Clock(), !Inventory.HasRoomForResources());
 
+    /// <summary>Reports that an accepted harvest lost some of its yield (for the "Inventory full" toast).</summary>
+    public void OnHarvestYieldLost() => Feed.OnYieldLost(Clock());
+
     /// <inheritdoc />
     public void OnIntentReply(IntentReply reply) => Refresh();
 

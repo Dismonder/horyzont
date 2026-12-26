@@ -20,6 +20,9 @@ on:
       - "Directory.Build.props"
       - "Directory.Packages.props"
       - ".github/workflows/engine.yml"
+  # ci.yml and nightly.yml download the engine from the last successful run on main, and artifacts expire after 90 days.
+  schedule:
+    - cron: "0 4 1 * *"
   workflow_dispatch:
 
 concurrency:
@@ -50,9 +53,7 @@ jobs:
           #   runner: ubuntu-24.04
           # - target: template-linux-release
           #   runner: ubuntu-24.04
-    # Public repo: never run fork pull requests on the self-hosted runner (it is the owner's PC).
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, Windows, X64]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4

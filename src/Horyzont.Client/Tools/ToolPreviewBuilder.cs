@@ -27,6 +27,12 @@ internal sealed class ToolPreviewBuilder(GameRules rules, IToolWorldView world)
             return Empty(RejectReason.NoHit);
         }
 
+        // The crosshair is on a construct block: no sphere around it and no intent (the server would refuse it anyway).
+        if (blocked)
+        {
+            return Empty(RejectReason.NoLineOfSight);
+        }
+
         var hint = RejectReason.None;
         if (!world.TryGetPlanet(aim.Planet, out var planet))
         {
@@ -35,10 +41,6 @@ internal sealed class ToolPreviewBuilder(GameRules rules, IToolWorldView world)
         else if (fill && settings.FillMaterial == 0)
         {
             hint = RejectReason.UnknownMaterial;
-        }
-        else if (blocked)
-        {
-            hint = RejectReason.NoLineOfSight;
         }
         else
         {

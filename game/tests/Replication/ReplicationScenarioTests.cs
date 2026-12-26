@@ -69,6 +69,8 @@ public class ReplicationScenarioTests
         var player = composition.LocalPlayer!;
         AssertThat(await client.WaitUntil(() => player.IsActive, 180)).IsTrue();
         AssertThat(await client.WaitTerrainIdle()).IsTrue();
+        // The aim below is computed from the feet, so the character must have landed first.
+        AssertThat(await client.WaitUntil(() => player.Body!.Mode == Horyzont.Core.Motion.MovementMode.Walking)).IsTrue();
         AssertThat(composition.RemoteTools).IsNotNull();
         AssertThat(composition.RemoteConstructs).IsNotNull();
         var tools = composition.RemoteTools!;

@@ -91,7 +91,7 @@ public sealed class BlockInteractIntentTests
         OpenDoorColumn(f);
         f.Move(Player1, new Vector3(3.5f, 4001f, 1.2f));
 
-        // Aimed at the upper door, because the eye stands level with it: the lower one would hide behind the upper one.
+        // Aimed at the upper door, level with the eye.
         f.AssertRejected(Player1, Toggle(FunctionalBlocks.DoorHighCell), RejectReason.IntersectsPlayer);
         Assert.Equal(1, f.BlockAt(FunctionalBlocks.DoorLowCell).FunctionState);
         Assert.Equal(1, f.BlockAt(FunctionalBlocks.DoorHighCell).FunctionState);

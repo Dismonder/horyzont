@@ -1,3 +1,5 @@
+using System.Numerics;
+
 using Horyzont.Core.Ids;
 using Horyzont.Core.Intents;
 using Horyzont.Core.Items;
@@ -19,6 +21,21 @@ public sealed class PropHitIntentTests
 {
     private const string Wood = SurvivalContentFactory.WoodKey;
     private const ushort Hand = 9;
+
+    /// <summary>
+    /// The prop stands on a ledge; the player stands 4 m away on lower ground with the eye 1.5 m under the anchor. The edge of the ledge is placed
+    /// so that the sight line hides every point of the prop's axis below <paramref name="hiddenBelowMeters"/> over the anchor.
+    /// </summary>
+    private static void StandUnderLedge(PropWorldFixture f, PropInstance prop, float hiddenBelowMeters)
+    {
+        const float Away = 4f;
+        const float EyeBelow = 1.5f;
+        var side = PropFixtures.SideOf(prop);
+        var edge = Away * hiddenBelowMeters / (EyeBelow + hiddenBelowMeters);
+        var low = PropWorldFixture.Surface - EyeBelow - f.Sim.Rules.EyeHeight;
+        f.Terrain.RaycastModel = p => p.Length() < low || (p.Length() < PropWorldFixture.Surface && Vector3.Dot(p - prop.Anchor, side) <= edge);
+        f.Sim.MovePlayer(PropWorldFixture.Player(), PropFixtures.PointBeside(prop, Away, low + 0.01f));
+    }
 
     private static PropWorldFixture Near(PropKindV1 kind, out PropInstance prop, float meters = 3f, int players = 1)
     {
@@ -300,15 +317,43 @@ public sealed class PropHitIntentTests
     [Fact]
     public void Hit_BehindHill_NoLineOfSight()
     {
-        var f = Near(PropKindV1.Pine, out var tree);
+        var f = Near(PropKindV1.Pine, out var tree, meters: 6f);
         AssertAcceptedWithoutOperation(f.Hit(tree.Id));
 
-        // The player is in a pit under the surface: the terrain lies between the eye and the trunk.
-        f.StandUnderground(tree, 3f);
+        // A 20 m ridge between 2 and 3 m from the trunk, higher than the tree: the eye stays above the ground and sees no part of the tree.
+        var side = PropFixtures.SideOf(tree);
+        f.Terrain.RaycastModel = p => p.Length() < PropWorldFixture.Surface
+            || (p.Length() < PropWorldFixture.Surface + 20f && Vector3.Dot(p - tree.Anchor, side) is >= 2f and <= 3f);
+        var raycasts = f.Terrain.RaycastCalls;
         var result = f.Hit(tree.Id);
 
         Assert.Equal(RejectReason.NoLineOfSight, result.Reason);
+        Assert.Equal(3, f.Terrain.RaycastCalls - raycasts);
         Assert.Equal(0, f.State.HarvestedProps.Count);
+    }
+
+    [Fact]
+    public void Hit_TreeOnLedgeAboveEye_AnchorHidden_Accepted()
+    {
+        var f = Near(PropKindV1.Pine, out var tree);
+        AssertAcceptedWithoutOperation(f.Hit(tree.Id));
+
+        // The point of the trunk nearest to the eye is the anchor, hidden by the ledge; the trunk above is in plain sight.
+        StandUnderLedge(f, tree, hiddenBelowMeters: tree.TrunkHeightMeters * 0.25f);
+
+        AssertAcceptedWithoutOperation(f.Hit(tree.Id));
+    }
+
+    [Fact]
+    public void Hit_RockOnLedgeAboveEye_OnlyItsTopVisible_Accepted()
+    {
+        var f = Near(PropKindV1.Rock, out var rock);
+
+        // The ledge hides the whole axis of the rock; only the body above it is in sight, which the client can aim at.
+        StandUnderLedge(f, rock, hiddenBelowMeters: rock.TrunkHeightMeters + (rock.BodyRadiusMeters / 2));
+        var result = f.Hit(rock.Id);
+
+        Assert.True(result.IsAccepted, $"{result.Reason}");
     }
 
     [Fact]

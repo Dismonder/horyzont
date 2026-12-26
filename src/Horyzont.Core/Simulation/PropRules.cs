@@ -95,7 +95,7 @@ internal sealed class PropRules(WorldState state, ITerrainService terrain, Survi
             return RejectReason.OutOfReach;
         }
 
-        if (!HasTerrainSight(hit.Planet, eye, nearest))
+        if (!HasBodySight(hit.Planet, eye, prop, nearest))
         {
             return RejectReason.NoLineOfSight;
         }
@@ -176,6 +176,14 @@ internal sealed class PropRules(WorldState state, ITerrainService terrain, Survi
         var along = Math.Clamp(Vector3.Dot(eye - prop.Anchor, prop.Up), 0f, height);
         return prop.Anchor + (prop.Up * along);
     }
+
+    // The client accepts any part of the body it sees before the terrain. One ray to the nearest point would refuse a prop on a ledge above the
+    // eye, because that point is then the anchor in the ground. Three fixed points: the nearest, the middle of the trunk and the top of the body.
+    // shortcut: a prop seen only beside its axis (past the edge of a wall) is still refused; add side points if players meet it.
+    private bool HasBodySight(PlanetId planet, Vector3 eye, PropInstance prop, Vector3 nearest) =>
+        HasTerrainSight(planet, eye, nearest)
+        || HasTerrainSight(planet, eye, prop.Anchor + (prop.Up * (prop.TrunkHeightMeters * 0.5f)))
+        || HasTerrainSight(planet, eye, prop.Anchor + (prop.Up * (prop.TrunkHeightMeters + prop.BodyRadiusMeters)));
 
     private bool HasTerrainSight(PlanetId planet, Vector3 eye, Vector3 target)
     {
