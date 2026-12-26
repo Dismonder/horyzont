@@ -28,7 +28,7 @@ jobs:
         # Linux CI off until a free Linux runner exists (owner decision 2026-10-09, self-hosted Windows only).
         # os: [windows-latest, ubuntu-latest]
         os: [windows-latest]
-    # Public repo: GitHub-hosted runners are free, and this keeps the self-hosted runner free for the Godot jobs.
+    # Public repo: GitHub-hosted runners are free.
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -69,10 +69,8 @@ jobs:
           # - os: ubuntu-latest
           #   editor-artifact: engine-linux-editor
           #   editor: godot.linuxbsd.editor.double.x86_64.mono
-    # Public repo: never run fork pull requests on the self-hosted runner (it is the owner's PC).
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, Windows, X64]
-    timeout-minutes: 45
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
     permissions:
       actions: read
       contents: read
@@ -148,18 +146,6 @@ jobs:
           bash tools/ci/godot_import.sh "$editor" game
           "$editor" --headless --path game -- --smoke | tee boot.log
           grep -q "BOOT OK .*real_t=double" boot.log
-
-      # gdUnit4 uses one fixed machine-wide named pipe (gdunit4-message-pipe). The self-hosted runner shares the PC with
-      # local gdUnit runs; a second run at the same time fails (exit 100) and the adapter then hangs until the session timeout.
-      - name: Wait for a free gdUnit pipe
-        shell: pwsh
-        run: |
-          $deadline = (Get-Date).AddMinutes(30)
-          while (Test-Path '\\.\pipe\gdunit4-message-pipe') {
-            if ((Get-Date) -gt $deadline) { Write-Error 'gdunit4-message-pipe still busy after 30 min'; exit 1 }
-            Write-Host 'gdunit4-message-pipe busy (local gdUnit run), waiting...'
-            Start-Sleep -Seconds 20
-          }
 
       - name: Engine tests (gdUnit4Net, K2-08)
         env:
