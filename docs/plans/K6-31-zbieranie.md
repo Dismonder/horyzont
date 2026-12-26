@@ -424,7 +424,7 @@ Odstępstwa od spec 03 (do opisu PR):
 - [ ] Przegląd Opus 5.5 w PR (zmiana kontraktów Core: operacje 47, 48, `PropId`, układ V1, intencja 27, odmowa 53, komunikat 45, `ITerrainService`, `ProtocolVersion` 16), uwagi rozwiązane; wygląd oceniony przez Dismonda.
 - [ ] Brak `TODO` bez odnośnika do zgłoszenia.
 - [ ] Checklista kroków odhaczona; odstępstwa i rozstrzygnięcia DO USTALENIA opisane w sekcji „Odstępstwa i uwagi z realizacji” tego planu i w PR.
-- [ ] Nowe zasady dopisane do `docs/ZASADY.md` (z Pułapek oznaczonych „do ZASAD”).
+- [x] Nowe zasady dopisane do `docs/ZASADY.md` (z Pułapek oznaczonych „do ZASAD”).
 - [ ] Kryterium spec: urobek zgodny z danymi (`YieldDataTests`); zebrane i odrośnięte obiekty identyczne u 2 klientów i po restarcie (`PropsFlowTests`).
 
 ## DO USTALENIA (zbiorczo, z propozycją)
@@ -865,3 +865,11 @@ Przegląd (ZASADY §9, sekcja A, werdykt GO z poprawkami) sprawdzony w kodzie pu
 - [x] **Alokacje ścieżek `TooFar` i `RateLimited`** (`test`): `PropHitAllocationTests.FarUnknownHit_OutOfReach_*` i `ExhaustedProbeBudget_RateLimited_*` (0 bajtów, 0 próbek).
 - [x] **`PropHeightLimitsV1Tests`** (`test`): przemiatanie wysokości do 20 km nad i pod limitem (krok 0,25 m) oraz test po wszystkich zarejestrowanych układach (`PropLayouts.All`, internal), więc układ V2 z szerszym pasmem zatrzyma CI. Odczyt limitów w `PropRegionReach` nadal nie zna profilu planety (do przeniesienia do `IPropLayout` w K8-51).
 - [ ] **Nie zrobione (P3, zostawione jako dług):** margines względny w `PropField.EstimateLookup`/`RayMissesSphere` (zapas wystarcza dla ciał do ok. 25 km; ciała V1 mają do 5 km) oraz przypadek rogu ściany w `PropRegionReachTests`.
+
+## Poprawki po przeglądzie pakietu
+
+Trzy potwierdzone uwagi przeglądu. Operacje, kodeki, pliki złote, generator, skrót stanu i `ProtocolVersion` bez zmian; żadnych nowych tekstów.
+
+1. **Utracony urobek zebrania nie ostrzegał** (D11; `fix(client)`). `DigAccepted` dotyczy tylko kopania. Klient ocenia w chwili wysłania uderzenia, czy urobek celu zmieści się w plecaku i pasku (`ClientInventory.HasRoomFor`), a przyjęta odpowiedź z `AppliedOpId != 0` pokazuje wtedy to samo ostrzeżenie „Ekwipunek pełny” (`ToolNode.HarvestYieldLost` → `PickupToastFeed.OnYieldLost`, bez opóźnienia, także gdy część urobku dotarła). Uderzenie tylko zużywające (`AppliedOpId = 0`) i zebranie mieszczące się w całości nie ostrzegają. Ograniczenie: dwa zebrania w locie naraz są oceniane na tym samym ekwipunku; dokładna odpowiedź wymagałaby raportu straty z serwera (protokół).
+2. **Obiekt na półce nad okiem był widoczny, ale odmawiany** (D24; `fix(core)`). Linia wzroku szła tylko do punktu pnia najbliższego oku, czyli tu do kotwicy w ziemi. Teraz wystarcza jeden z trzech punktów na osi: najbliższy, środek pnia i szczyt bryły (wysokość + promień, bo dla niskiej skały sam szczyt pnia bywa zasłonięty). Zasięg liczony jak dotąd. Ograniczenie: obiekt widoczny wyłącznie z boku osi (zza krawędzi ściany) nadal dostaje `NoLineOfSight`. `Hit_BehindHill_NoLineOfSight` używa teraz prawdziwego grzbietu i oka nad ziemią (`FakeTerrainService.RaycastModel`), co zastępuje uwagę o graczu pod powierzchnią.
+3. **Brak dwóch zasad w `docs/ZASADY.md`** (`docs`): ten sam próbnik serwera i klienta oraz wytrzymałość poza stanem świata, obie w §2.
