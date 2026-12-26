@@ -6,21 +6,15 @@ permissions:
   actions: read
   contents: read
 jobs:
-  repeat:
-    name: load=${{ matrix.load }} ${{ matrix.copy }}
+  exit-crash:
+    name: ${{ matrix.engine }} ${{ matrix.copy }}
     strategy:
       fail-fast: false
       matrix:
-        load: ["0", "3"]
-        copy: [a, b, c]
+        engine: [patched, unpatched]
+        copy: [a, b, c, d]
     runs-on: windows-latest
-    timeout-minutes: 45
-    env:
-      GH_TOKEN: ${{ github.token }}
-      # Engine run of branch build/godot-4.8 whose artifacts are under test.
-      ENGINE_RUN: "51923265292"
-      REPRO_ROUNDS: "10"
-      ROUNDS: "20"
+    timeout-minutes: 75
     defaults:
       run:
         shell: bash
@@ -34,44 +28,72 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Engine and game
+      - name: Engine
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Engine runs of branch build/godot-4.8: with the two patches, and the one before them.
+          ENGINE_RUN: ${{ matrix.engine == 'patched' && '51923265292' || '51917774754' }}
         run: |
           gh run download "$ENGINE_RUN" --repo "$GITHUB_REPOSITORY" -n engine-windows-editor -D engine-ci/editor
           gh run download "$ENGINE_RUN" --repo "$GITHUB_REPOSITORY" -n engine-nupkgs -D engine-ci/nupkgs
           python tools/engine/build.py activate --from engine-ci/nupkgs
+      - name: Game
+        run: |
           dotnet build game/Horyzont.Game.csproj -nologo -v:q
           bash tools/ci/godot_import.sh "$PWD/engine-ci/editor/godot.windows.editor.double.x86_64.mono.console.exe" game > import.log 2>&1 || { tail -n 30 import.log; exit 1; }
-      - name: Reload in the frame of an edit, then the repeated test
+          sed -e 's#<Parameters>--headless</Parameters>#<Parameters>--headless --verbose</Parameters><CaptureStdOut>true</CaptureStdOut>#' game/.runsettings > game/diag.runsettings
+          grep -q CaptureStdOut game/diag.runsettings
+      - name: Keep a small dump of every native crash
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps'
+          New-Item -Path $key -Force | Out-Null
+          New-Item -ItemType Directory -Path C:\dumps -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpFolder -PropertyType ExpandString -Value 'C:\dumps' -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpType -PropertyType DWord -Value 1 -Force | Out-Null
+          New-ItemProperty -Path $key -Name DumpCount -PropertyType DWord -Value 10 -Force | Out-Null
+      - name: Repeat until exits are counted
         env:
           GODOT_BIN: ${{ github.workspace }}/engine-ci/editor/godot.windows.editor.double.x86_64.mono.console.exe
-          LOAD: ${{ matrix.load }}
+          ENGINE: ${{ matrix.engine }}
         run: |
           set +e
-          run() {
+          CDB="/c/Program Files (x86)/Windows Kits/10/Debuggers/x64/cdb.exe"
+          [ -x "$CDB" ] || echo "DIAG no cdb on this runner"
+          run() { # label, filter, seconds
             touch stamp
-            timeout 100 dotnet test game/Horyzont.Game.csproj --no-build --settings game/.runsettings --filter "FullyQualifiedName~$1" -- RunConfiguration.TreatNoTestsAsError=true > test.log 2>&1
+            rm -f /c/dumps/*.dmp
+            timeout "$3" dotnet test game/Horyzont.Game.csproj --no-build --settings game/diag.runsettings --filter "$2" -- RunConfiguration.TreatNoTestsAsError=true > test.log 2>&1
             rc=$?
-            find "$APPDATA/Godot" -name "*.log" -newer stamp -exec cat {} + > engine.log
-            # Frames in which both an edit and a reload happened: the trigger of the crash.
-            same=$(awk '$1 == "DIAG" && ($2 == "edit" || $2 == "reload") && $3 ~ /^frame=/ { print $2, $3 }' engine.log | sort -u | awk '{ print $2 }' | sort | uniq -d | wc -l)
-            echo "DIAG $2 exit=$rc reloads=$(grep -c '^DIAG reload' engine.log) edits=$(grep -c '^DIAG edit' engine.log) same_frame=$same parents_missing=$(grep -c 'Destination block' engine.log) $(grep -o 'ends with exit code: .*' test.log)"
-            if [ $rc -ne 0 ]; then
-              tail -n 8 test.log | sed 's/^/DIAG test: /'
-              grep -E "DIAG|FATAL|ERROR|Assert|crash" engine.log | tail -n 40 | sed 's/^/DIAG log: /'
-            fi
+            echo "DIAG $1 exit=$rc $(grep -o 'ends with exit code: .*' test.log) | $(grep -o 'Passed! .*Total: *[0-9]*\|Failed! .*Total: *[0-9]*' test.log)"
+            [ $rc -eq 0 ] && return 0
+            grep -aE "FATAL|Assertion|CrashHandler|Program crashed|handle_crash|ERROR: " test.log | tail -n 30 | sed 's/^/DIAG output: /'
+            tail -n 25 test.log | sed 's/^/DIAG tail: /'
+            find "$APPDATA/Godot" -name "*.log" -newer stamp -exec cat {} + | grep -aE "FATAL|Assertion|CrashHandler|Program crashed" | tail -n 20 | sed 's/^/DIAG log: /'
+            powershell -NoProfile -Command "Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000} -MaxEvents 1 -ErrorAction SilentlyContinue | ForEach-Object { \$_.Message }" | head -n 12 | sed 's/^/DIAG event: /'
+            for dump in /c/dumps/*.dmp; do
+              [ -f "$dump" ] && [ -x "$CDB" ] || continue
+              echo "DIAG dump $(basename "$dump")"
+              exe="$(cygpath -w "$PWD/engine-ci/editor")"
+              MSYS_NO_PATHCONV=1 "$CDB" -z "$(cygpath -w "$dump")" -c ".exepath+ $exe; .reload; .exr -1; .ecxr; kn 40; ub @rip L60; q" > cdb.txt 2>&1
+              grep -aE "ExceptionAddress|ExceptionCode|^[0-9a-f]{2} |lea |call " cdb.txt | tail -n 110 | sed 's/^/DIAG cdb: /'
+              # The strings the crashing code loads: an assertion passes its message and file name this way.
+              cmds=$(grep -a "lea " cdb.txt | grep -oE "\([0-9a-f]{8}\`[0-9a-f]{8}\)" | tr -d '()' | sed 's/^/da /; s/$/;/' | tr '\n' ' ')
+              MSYS_NO_PATHCONV=1 "$CDB" -z "$(cygpath -w "$dump")" -c ".exepath+ $exe; .reload; $cmds q" 2>&1 | grep -a '"' | sed 's/^/DIAG str: /' | head -n 40
+              break
+            done
             return $rc
           }
-          repro_crashes=0
-          for i in $(seq 1 "$REPRO_ROUNDS"); do
-            run TerrainEditTests.ReloadFromStream_InTheFrameOfAnEdit "repro $i" || repro_crashes=$((repro_crashes + 1))
+          rest='FullyQualifiedName!~Horyzont.Game.Tests.Character.&FullyQualifiedName!~Horyzont.Game.Tests.Space.&FullyQualifiedName!~Horyzont.Game.Tests.Frames.&FullyQualifiedName!~Horyzont.Game.Tests.Ships.'
+          # The unpatched engine dies inside this one test, so it cannot reach the exit with it.
+          [ "$ENGINE" = unpatched ] && rest="$rest&FullyQualifiedName!~ReloadFromStream_InTheFrameOfAnEdit"
+          short=0
+          for i in $(seq 1 30); do
+            run "short $i" "FullyQualifiedName~TerrainEditTests&FullyQualifiedName!~ReloadFromStream" 200 || short=$((short + 1))
           done
-          for i in $(seq 1 "$LOAD"); do python -c "
-          import time
-          end = time.time() + 2400
-          while time.time() < end: pass" & done
-          crashes=0
-          for i in $(seq 1 "$ROUNDS"); do
-            run ModeTests.Threading_AllSimulationCallsOnMainThread "round $i" || crashes=$((crashes + 1))
+          long=0
+          for i in 1 2; do
+            run "rest $i" "$rest" 1200 || long=$((long + 1))
           done
-          echo "DIAG done repro=$REPRO_ROUNDS repro_crashes=$repro_crashes rounds=$ROUNDS crashes=$crashes"
+          echo "DIAG done engine=$ENGINE short_runs=30 short_failed=$short rest_runs=2 rest_failed=$long"
           exit 0
