@@ -29,6 +29,7 @@ public sealed partial class K631Shots(GameComposition game, string shot, string 
     private float _pitch;
     private float _yawSign = 1f;
     private bool _hold;
+    private bool _wasHeld;
 
     private ServerRuntime Server => game.Server!;
 
@@ -44,7 +45,12 @@ public sealed partial class K631Shots(GameComposition game, string shot, string 
         return sample;
     }
 
-    ToolInputFrame IToolInputSource.Take() => default(ToolInputFrame) with { PrimaryHeld = _hold };
+    ToolInputFrame IToolInputSource.Take()
+    {
+        var pressed = _hold && !_wasHeld;
+        _wasHeld = _hold;
+        return default(ToolInputFrame) with { PrimaryPressed = pressed, PrimaryHeld = _hold };
+    }
 
     public override void _Ready() => _ = RunAsync();
 
@@ -52,6 +58,8 @@ public sealed partial class K631Shots(GameComposition game, string shot, string 
     {
         try
         {
+            // One software frame of the world takes about 10 s; only the frames of a picture draw it.
+            GetViewport().Disable3D = true;
             await StartSceneAsync();
             GD.Print("K631 DONE");
         }
@@ -121,7 +129,7 @@ public sealed partial class K631Shots(GameComposition game, string shot, string 
 
     private async Task TreeAsync()
     {
-        game.Inventory!.Selection.SelectSlot(9); // the hand
+        Select(9); // the hand
         var tree = await GoToAsync(IsTree, 5.5f, 2.2f, 0.75f, 1.05f);
         await SaveAsync("tree-hand-tier");
         await ManipulatorAsync();
@@ -142,12 +150,12 @@ public sealed partial class K631Shots(GameComposition game, string shot, string 
         await SaveAsync("dig-before");
         var up = TerrainMath.UpAt(second.Anchor);
         var right = NumVector3.Normalize(NumVector3.Cross(Flat(Player.CameraDirection, Player.PredictedFeet), up));
-        await AimAsync(Ground(second.Anchor + (right * 1.4f)));
+        await AimAsync(Ground(second.Anchor + (right * 2.3f)));
         GD.Print($"K631 dig prompt {game.Tools!.Props!.Prompt?.Kind.ToString() ?? "none"}, tool {game.Tools.Settings?.Tool}");
         _hold = true;
-        await SettleAsync(240, 30);
+        await SettleAsync(60, 8);
         _hold = false;
-        await AimAsync(second.Anchor + (up * 0.6f) + (right * 0.7f));
+        await AimAsync(second.Anchor + (up * 0.6f) + (right * 1.2f));
         GD.Print($"K631 tree beside the hole removed: {game.PropStates!.IsHarvested(Player.Planet, second.Id)}");
         await SaveAsync("dig-after");
     }
@@ -197,7 +205,7 @@ public sealed partial class K631Shots(GameComposition game, string shot, string 
 
     private async Task ViewAsync()
     {
-        game.Inventory!.Selection.SelectSlot(9); // the hand cuts bushes
+        Select(9); // the hand cuts bushes
         await GoToAsync(kind => kind == PropKindV1.Bush, 3f, 0.6f, 0.9f, 1.4f);
         await SaveAsync("bush-prompt");
 
@@ -220,9 +228,15 @@ public sealed partial class K631Shots(GameComposition game, string shot, string 
         await SaveAsync("forest-horizon");
     }
 
+    private void Select(int slot)
+    {
+        game.Inventory!.Selection.SelectSlot(slot);
+        game.Inventory.Refresh(); // what a number key does, so the hotbar follows
+    }
+
     private async Task ManipulatorAsync()
     {
-        game.Inventory!.Selection.SelectSlot(0); // the multitool of the start kit
+        Select(0); // the multitool of the start kit
         if (!await WaitAsync("manipulator", () => game.Tools!.Settings?.Tool == ToolKind.TerrainManipulator, 120))
         {
             throw new TimeoutException("K631: no manipulator");
@@ -360,6 +374,7 @@ public sealed partial class K631Shots(GameComposition game, string shot, string 
     {
         _hold = true;
         var gone = await WaitAsync("harvest", () => game.PropStates!.IsHarvested(Player.Planet, prop.Id), 900);
+        await SettleAsync(60, 1);
         _hold = false;
         if (!gone)
         {
@@ -482,9 +497,12 @@ public sealed partial class K631Shots(GameComposition game, string shot, string 
 
     private async Task SaveAsync(string name)
     {
-        await SettleAsync(90, 30);
+        await SettleAsync(90, 10);
+        GetViewport().Disable3D = false;
+        await SettleAsync(0, 10);
         await ToSignal(RenderingServer.Singleton, RenderingServerInstance.SignalName.FramePostDraw);
         using var image = GetViewport().GetTexture().GetImage();
+        GetViewport().Disable3D = true;
         var error = image.SavePng(Path.Combine(outDir, name + ".png"));
         GD.Print($"K631 SHOT {name} {image.GetWidth()}x{image.GetHeight()} {error} at {Engine.GetFramesPerSecond()} fps");
     }
