@@ -7,4 +7,5 @@ namespace Horyzont.Constructs.Content;
 /// <param name="NameKey">Translation key, e.g. BLOCK_STONE_BLOCK.</param>
 /// <param name="Mesh">Prefab mesh for <see cref="BlockShape.Mesh"/>, null for cubes.</param>
 /// <param name="Light">Light parameters of a <see cref="BlockFunctionKind.Light"/> block, null for other blocks (K6-30).</param>
-public sealed record BlockTypeContent(BlockTypeDef Def, string NameKey, ShapeMesh? Mesh, BlockLightDef? Light = null);
+/// <param name="Model">Name of the 3D model (<c>assets/blocks/NAME.glb</c>) the block is drawn with, null for the plain cube or prefab (W2-M1).</param>
+public sealed record BlockTypeContent(BlockTypeDef Def, string NameKey, ShapeMesh? Mesh, BlockLightDef? Light = null, string? Model = null);

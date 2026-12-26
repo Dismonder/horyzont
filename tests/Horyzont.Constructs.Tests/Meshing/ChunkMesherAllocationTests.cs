@@ -8,11 +8,16 @@ namespace Horyzont.Constructs.Tests.Meshing;
 public sealed class ChunkMesherAllocationTests
 {
     [Fact]
-    public void SteadyState_DoesNotAllocate()
+    public void SteadyState_DoesNotAllocate() => AssertSteadyState(Table, ChunkMesherTests.RandomInput(7, 35));
+
+    [Fact]
+    public void SteadyState_WithBlockModels_DoesNotAllocate() =>
+        AssertSteadyState(ModelMeshContent.Table(withModels: true), ModelMeshContent.RandomInput(7, 35));
+
+    private static void AssertSteadyState(BlockRenderTable table, ChunkMeshInput centre)
     {
         // A random chunk with mesh shapes, and neighbours on all six sides so Fill copies every slab.
         var source = new ArrayConstructSource();
-        var centre = ChunkMesherTests.RandomInput(7, 35);
         var blocks = new uint[ConstructChunk.CellCount];
         for (var x = 0; x < 16; x++)
         {
@@ -39,7 +44,7 @@ public sealed class ChunkMesherAllocationTests
         for (var i = 0; i < 3; i++)
         {
             Assert.True(input.Fill(source, Key(), 1));
-            mesher.Build(input, Table, output);
+            mesher.Build(input, table, output);
         }
 
         Assert.False(output.IsEmpty);
@@ -51,7 +56,7 @@ public sealed class ChunkMesherAllocationTests
             for (var i = 0; i < 20; i++)
             {
                 input.Fill(source, Key(), 1);
-                mesher.Build(input, Table, output);
+                mesher.Build(input, table, output);
             }
 
             smallest = Math.Min(smallest, GC.GetAllocatedBytesForCurrentThread() - before);

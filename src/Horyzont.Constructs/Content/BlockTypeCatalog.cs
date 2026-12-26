@@ -180,9 +180,17 @@ public sealed partial class BlockTypeCatalog
             function = ParseFunction(functionElement, $"{path}.function", out light);
         }
 
+        string? model = null;
+        if (element.TryGetProperty("model", out var modelElement))
+        {
+            Require(modelElement.ValueKind == JsonValueKind.String, $"{path}.model", "must be a string");
+            model = modelElement.GetString()!;
+            Require(ModelNameRegex().IsMatch(model), $"{path}.model", "must match ^[a-z0-9_]+$");
+        }
+
         var local = key[(key.IndexOf(':', StringComparison.Ordinal) + 1)..];
         var nameKey = "BLOCK_" + local.Replace('/', '_').ToUpperInvariant();
-        return new BlockTypeContent(new BlockTypeDef(key, shape, materialId, collision, mass, function), nameKey, mesh, light);
+        return new BlockTypeContent(new BlockTypeDef(key, shape, materialId, collision, mass, function), nameKey, mesh, light, model);
     }
 
     private static uint ParseColor(string text, string path)
@@ -335,6 +343,9 @@ public sealed partial class BlockTypeCatalog
 
     [GeneratedRegex("^[a-z0-9_]+\\z", RegexOptions.CultureInvariant)]
     private static partial Regex MaterialKeyRegex();
+
+    [GeneratedRegex("^[a-z0-9_]+\\z", RegexOptions.CultureInvariant)]
+    private static partial Regex ModelNameRegex();
 
     [GeneratedRegex("^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?\\z", RegexOptions.CultureInvariant)]
     private static partial Regex ColorRegex();

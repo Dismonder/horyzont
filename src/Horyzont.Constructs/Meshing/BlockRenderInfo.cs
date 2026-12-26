@@ -15,9 +15,10 @@ public readonly struct BlockRenderInfo
     /// <param name="function">Function kind of the block (K6-30: an open door and a lit lamp are drawn differently).</param>
     /// <param name="openMesh">Mesh of a door in the open state, null for other blocks.</param>
     /// <param name="light">Light parameters of a lamp, null for other blocks.</param>
+    /// <param name="model">Name of the 3D model that replaces the faces and the shape of the block, null for none.</param>
     public BlockRenderInfo(
         BlockShape shape, byte materialId, bool hasCollision, bool isMissing, ShapeMesh? mesh,
-        BlockFunctionKind function = BlockFunctionKind.None, ShapeMesh? openMesh = null, BlockLightDef? light = null)
+        BlockFunctionKind function = BlockFunctionKind.None, ShapeMesh? openMesh = null, BlockLightDef? light = null, string? model = null)
     {
         Shape = shape;
         MaterialId = materialId;
@@ -27,6 +28,7 @@ public readonly struct BlockRenderInfo
         Function = function;
         OpenMesh = openMesh;
         Light = light;
+        Model = model;
     }
 
     /// <summary>Shape; 0 (default) is an empty cell.</summary>
@@ -38,8 +40,8 @@ public readonly struct BlockRenderInfo
     /// <summary>Whether the block is part of the collision mesh.</summary>
     public bool HasCollision { get; }
 
-    /// <summary>True for cubes: they hide the faces of their neighbours.</summary>
-    public bool Occludes => Shape == BlockShape.Cube;
+    /// <summary>True for cubes without a model: they hide the faces of their neighbours.</summary>
+    public bool Occludes => Shape == BlockShape.Cube && Model is null;
 
     /// <summary>True when the registry key is unknown to the content (rendered as core:missing).</summary>
     public bool IsMissing { get; }
@@ -55,6 +57,9 @@ public readonly struct BlockRenderInfo
 
     /// <summary>Light of a lit lamp (range, colour, energy), otherwise null; the game puts a light on each lit lamp cell.</summary>
     public BlockLightDef? Light { get; }
+
+    /// <summary>Name of the 3D model drawn instead of the faces or the shape; the collision stays as without it. Null for none.</summary>
+    public string? Model { get; }
 
     /// <summary>True for an empty cell.</summary>
     public bool IsEmpty => Shape == 0;

@@ -1,6 +1,6 @@
 using System.Numerics;
 
-
+using Horyzont.Constructs.Content;
 using Horyzont.Constructs.Meshing;
 using Horyzont.Constructs.Sources;
 using Horyzont.Core.Ids;
@@ -21,15 +21,18 @@ internal sealed class ConstructTestWorld : IDisposable
 {
     private readonly BlockVisuals? _visuals;
 
-    public ConstructTestWorld(Godot.Node parent, WorldState state, ConstructWorldOptions? options = null, Action<MeshJobSlot>? beforeBuild = null)
+    public ConstructTestWorld(
+        Godot.Node parent, WorldState state, ConstructWorldOptions? options = null, Action<MeshJobSlot>? beforeBuild = null,
+        BlockTypeCatalog? catalog = null, BlockModelLibrary? models = null)
     {
         Options = options ?? new ConstructWorldOptions { LoadAllWithoutViewers = true };
         State = state;
-        Catalog = BlockContentLoader.Load();
+        Catalog = catalog ?? BlockContentLoader.Load();
         Table = BlockRenderTable.Build(state.BlockTypes.Entries, Catalog);
         Source = new WorldStateConstructSource(state);
         Sim = new ServerSimulation(state, new NoTerrain(), new NoJournal(), new GameRules(), NullLogger<ServerSimulation>.Instance);
-        _visuals = Options.Mode == ConstructWorldMode.CollisionOnly ? null : BlockVisuals.Create(Catalog);
+        _visuals = Options.Mode == ConstructWorldMode.CollisionOnly ? null
+            : models is null ? BlockVisuals.Create(Catalog) : BlockVisuals.Create(Catalog, models);
         World = new ConstructWorld { Name = "ConstructWorld", BeforeBuild = beforeBuild };
         parent.AddChild(World);
         World.Initialize(Source, Table, _visuals, Options, NullLogger<ConstructWorld>.Instance);

@@ -567,7 +567,7 @@ public sealed class ConstructWorldTests : EngineTestBase
 
     private static int CountMeshInstances(Node root)
     {
-        var count = root is MeshInstance3D ? 1 : 0;
+        var count = root is MeshInstance3D or MultiMeshInstance3D ? 1 : 0;
         foreach (var child in root.GetChildren())
         {
             count += CountMeshInstances(child);
