@@ -67,7 +67,7 @@ Poza zakresem EA: waga i siatki kształtów w ekwipunku, automatyzacja i prąd, 
 - Drzewa, krzewy, skały i złoża powierzchniowe to obiekty generatora planety, deterministyczne z ziarna. Każdy ma punkty wytrzymałości; ostatnie uderzenie usuwa go i daje przedmioty.
 - Flora odrasta po czasie z danych, liczonym w tickach serwera od zebrania, jeśli w promieniu 20 m nie ma budowli ani gracza; odrośnięcie zapisuje operacja serwera `PropRegrowOp`. Skały i złoża nie odrastają, a złoża w głębi terenu wystarczają na całą rozgrywkę.
 - Każdy materiał terenu i obiekt ma wymagany poziom narzędzia: 0 to ręka, kolejne poziomy otwierają materiały i bossowie (podprojekt 5).
-- Brak miejsca w plecaku nie blokuje zbierania: nadmiar ląduje jako przedmiot leżący pod nogami.
+- Brak miejsca w plecaku nie blokuje kopania: nadmiar urobku ląduje jako przedmiot leżący pod nogami. Zebranie obiektu generatora (drzewo, krzak, skała, kryształ) bez miejsca na cały urobek jest odrzucane, a obiekt zostaje (decyzja właściciela 2026-12-26).
 
 ### Rzemiosło i stacje
 
@@ -378,7 +378,8 @@ Każdy błąd kończy się stanem, w którym każdy przedmiot jest dokładnie w 
 | Awaria serwera w trakcie akcji | operacja złożona jest w dzienniku cała albo wcale; powtórka daje ten sam stan |
 | Składowa nie spełnia warunku przy powtórce | `ReplayFailedException` z numerem operacji i składowej; świat nie startuje, a kopia sprzed startu zostaje (K1-05) |
 | Brak miejsca na wynik rzemiosła | `InventoryFull` przed zużyciem składników |
-| Brak miejsca na urobek albo zwrot | nadmiar ląduje jako przedmiot leżący pod nogami |
+| Brak miejsca na urobek kopania albo zwrot | nadmiar ląduje jako przedmiot leżący pod nogami |
+| Brak miejsca na urobek obiektu generatora | zebranie odrzucone (`InventoryFull`), obiekt zostaje, nic nie przepada (decyzja właściciela 2026-12-26) |
 | Gracz rozłącza się z otwartą skrzynią | subskrypcja znika, stan skrzyni bez zmian |
 | Gracz ginie z otwartym nagrobkiem albo stacją | subskrypcje kończą się przed operacją śmierci |
 | Nagrobek wypadłby w terenie | resolver wynosi go na powierzchnię nad miejscem śmierci |
