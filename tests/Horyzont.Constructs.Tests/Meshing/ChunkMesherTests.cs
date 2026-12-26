@@ -323,6 +323,32 @@ public sealed class ChunkMesherTests
     }
 
     [Fact]
+    public void OpenDoor_DrawnPanelIsTheBoxTheAimRayHits_InEveryOrientation()
+    {
+        var table = FunctionalMeshContent.Door();
+        var cell = new Vector3(5, 5, 5);
+        for (byte orientation = 0; orientation < BlockState.OrientationCount; orientation++)
+        {
+            var packed = BlockState.Create(FunctionalMeshContent.Functional, orientation, 0, 1).Packed;
+
+            var data = FunctionalMeshContent.Mesh(table, Input((5, 5, 5, packed)));
+
+            var min = new Vector3(float.MaxValue);
+            var max = new Vector3(float.MinValue);
+            foreach (var p in data.Shapes.Positions)
+            {
+                min = Vector3.Min(min, p);
+                max = Vector3.Max(max, p);
+            }
+
+            DoorPanel.Bounds(orientation, out var panelMin, out var panelMax);
+            Assert.True(
+                Vector3.Distance(cell + panelMin, min) < 1e-4f && Vector3.Distance(cell + panelMax, max) < 1e-4f,
+                $"orientation {orientation}: mesh {min} {max}, panel {panelMin} {panelMax}");
+        }
+    }
+
+    [Fact]
     public void ClosedDoor_Collides()
     {
         var table = FunctionalMeshContent.Door();
