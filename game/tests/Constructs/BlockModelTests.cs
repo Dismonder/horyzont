@@ -51,6 +51,7 @@ public class BlockModelTests
         AssertThat(chunk.ModelInstance("ghost", "body", 1).Transform).IsEqual(new Transform3D(
             new Basis(new Vector3(0, 0, -1), new Vector3(1, 0, 0), new Vector3(0, -1, 0)), new Vector3(5.5, 6.5, 7.5)));
 
+        w.Clear(id, first);
         w.Set(id, first, Ghost, orientation: 1);
         await Settle(scene, w);
         AssertThat(ReferenceEquals(batch, Batch(chunk, "ghost", "body"))).IsTrue();
