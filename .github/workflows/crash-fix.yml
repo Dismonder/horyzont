@@ -37,21 +37,16 @@ jobs:
           gh run download "$ENGINE_RUN" --repo "$GITHUB_REPOSITORY" -n engine-windows-editor -D engine-ci/editor
           gh run download "$ENGINE_RUN" --repo "$GITHUB_REPOSITORY" -n engine-nupkgs -D engine-ci/nupkgs
           python tools/engine/build.py activate --from engine-ci/nupkgs
+          ls engine-ci/editor
       - name: Game
         run: |
           dotnet build game/Horyzont.Game.csproj -nologo -v:q
           bash tools/ci/godot_import.sh "$PWD/engine-ci/editor/godot.windows.editor.double.x86_64.mono.console.exe" game > import.log 2>&1 || { tail -n 30 import.log; exit 1; }
-          sed -e 's#<Parameters>--headless</Parameters>#<Parameters>--headless --verbose</Parameters><CaptureStdOut>true</CaptureStdOut>#' game/.runsettings > game/diag.runsettings
-          grep -q CaptureStdOut game/diag.runsettings
-      - name: Keep a small dump of every native crash
-        shell: pwsh
+      - name: ProcDump
         run: |
-          $key = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps'
-          New-Item -Path $key -Force | Out-Null
-          New-Item -ItemType Directory -Path C:\dumps -Force | Out-Null
-          New-ItemProperty -Path $key -Name DumpFolder -PropertyType ExpandString -Value 'C:\dumps' -Force | Out-Null
-          New-ItemProperty -Path $key -Name DumpType -PropertyType DWord -Value 1 -Force | Out-Null
-          New-ItemProperty -Path $key -Name DumpCount -PropertyType DWord -Value 10 -Force | Out-Null
+          curl -sSfLo procdump.zip https://download.sysinternals.com/files/Procdump.zip
+          unzip -q procdump.zip -d /c/procdump
+          mkdir -p /c/dumps
       - name: Repeat until exits are counted
         env:
           GODOT_BIN: ${{ github.workspace }}/engine-ci/editor/godot.windows.editor.double.x86_64.mono.console.exe
@@ -60,40 +55,54 @@ jobs:
           set +e
           CDB="/c/Program Files (x86)/Windows Kits/10/Debuggers/x64/cdb.exe"
           [ -x "$CDB" ] || echo "DIAG no cdb on this runner"
-          run() { # label, filter, seconds
-            touch stamp
-            rm -f /c/dumps/*.dmp
-            timeout "$3" dotnet test game/Horyzont.Game.csproj --no-build --settings game/diag.runsettings --filter "$2" -- RunConfiguration.TreatNoTestsAsError=true > test.log 2>&1
-            rc=$?
-            echo "DIAG $1 exit=$rc $(grep -o 'ends with exit code: .*' test.log) | $(grep -o 'Passed! .*Total: *[0-9]*\|Failed! .*Total: *[0-9]*' test.log)"
-            [ $rc -eq 0 ] && return 0
-            grep -aE "FATAL|Assertion|CrashHandler|Program crashed|handle_crash|ERROR: " test.log | tail -n 30 | sed 's/^/DIAG output: /'
-            tail -n 25 test.log | sed 's/^/DIAG tail: /'
-            find "$APPDATA/Godot" -name "*.log" -newer stamp -exec cat {} + | grep -aE "FATAL|Assertion|CrashHandler|Program crashed" | tail -n 20 | sed 's/^/DIAG log: /'
-            powershell -NoProfile -Command "Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000} -MaxEvents 1 -ErrorAction SilentlyContinue | ForEach-Object { \$_.Message }" | head -n 12 | sed 's/^/DIAG event: /'
-            for dump in /c/dumps/*.dmp; do
-              [ -f "$dump" ] && [ -x "$CDB" ] || continue
-              echo "DIAG dump $(basename "$dump")"
-              exe="$(cygpath -w "$PWD/engine-ci/editor")"
-              MSYS_NO_PATHCONV=1 "$CDB" -z "$(cygpath -w "$dump")" -c ".exepath+ $exe; .reload; .exr -1; .ecxr; kn 40; ub @rip L60; q" > cdb.txt 2>&1
-              grep -aE "ExceptionAddress|ExceptionCode|^[0-9a-f]{2} |lea |call " cdb.txt | tail -n 110 | sed 's/^/DIAG cdb: /'
-              # The strings the crashing code loads: an assertion passes its message and file name this way.
-              cmds=$(grep -a "lea " cdb.txt | grep -oE "\([0-9a-f]{8}\`[0-9a-f]{8}\)" | tr -d '()' | sed 's/^/da /; s/$/;/' | tr '\n' ' ')
-              MSYS_NO_PATHCONV=1 "$CDB" -z "$(cygpath -w "$dump")" -c ".exepath+ $exe; .reload; $cmds q" 2>&1 | grep -a '"' | sed 's/^/DIAG str: /' | head -n 40
-              break
-            done
-            return $rc
+          exedir="$(cygpath -w "$PWD/engine-ci/editor")"
+
+          analyse() { # dump
+            local d="$(cygpath -w "$1")"
+            cdbq() { MSYS_NO_PATHCONV=1 _NT_SYMBOL_PATH='srv*C:\sym*https://msdl.microsoft.com/download/symbols' "$CDB" -z "$d" -c ".exepath+ $exedir; .reload; $1 q" 2>&1; }
+            cdbq ".exr -1; .ecxr; kn 40; lm;" > cdb.txt
+            grep -aE "ExceptionAddress|ExceptionCode|Parameter\[|^[0-9a-f]{2} " cdb.txt | head -n 60 | sed 's/^/DIAG cdb: /'
+            grep -aE "^[0-9a-f]{8}\`[0-9a-f]{8} [0-9a-f]{8}\`[0-9a-f]{8} +godot" cdb.txt | head -n 12 | sed 's/^/DIAG mod: /'
+            # Without symbols of the engine, the strings which each frame's code loads name the function:
+            # ERR_* and ZN_ASSERT pass their function, file and message as literals.
+            # RetAddr of a frame points into the next one; @rip covers the faulting frame itself.
+            { echo "rip rip @rip faulting"; grep -aE "^[0-9a-f]{2} " cdb.txt | head -n 16; } > frames.txt
+            while read -r n sp ret site; do
+              echo "DIAG frame $n $site (strings below: the code which returns to $ret)"
+              cdbq ".ecxr; ub $ret L80;" | grep -a "lea " | grep -oE "\([0-9a-f]{8}\`[0-9a-f]{8}\)" | tr -d '()' | sed 's/^/da /; s/$/;/' | tr '\n' ' ' > cmds.txt
+              [ -s cmds.txt ] && cdbq "$(cat cmds.txt)" | grep -a '"' | sed 's/^[^"]*//' | sort -u | grep -aE '[A-Za-z_]{4}' | head -n 14 | sed 's/^/DIAG str: /'
+            done < frames.txt
+            cdbq "~*kn 10;" | grep -aE "Id:|^[0-9a-f]{2} " | head -n 120 | sed 's/^/DIAG thread: /'
           }
-          rest='FullyQualifiedName!~Horyzont.Game.Tests.Character.&FullyQualifiedName!~Horyzont.Game.Tests.Space.&FullyQualifiedName!~Horyzont.Game.Tests.Frames.&FullyQualifiedName!~Horyzont.Game.Tests.Ships.'
-          # The unpatched engine dies inside this one test, so it cannot reach the exit with it.
-          [ "$ENGINE" = unpatched ] && rest="$rest&FullyQualifiedName!~ReloadFromStream_InTheFrameOfAnEdit"
-          short=0
-          for i in $(seq 1 30); do
-            run "short $i" "FullyQualifiedName~TerrainEditTests&FullyQualifiedName!~ReloadFromStream" 200 || short=$((short + 1))
+
+          runs=0; crashed=0; failed=0; analysed=0
+          end=$((SECONDS + 2700))
+          while [ $SECONDS -lt $end ]; do
+            runs=$((runs + 1))
+            rm -f /c/dumps/*.dmp
+            /c/procdump/procdump64.exe -accepteula -g -b -e -w godot.windows.editor.double.x86_64.mono.exe 'C:\dumps' > procdump.log 2>&1 &
+            watcher=$!
+            sleep 2
+            timeout 200 dotnet test game/Horyzont.Game.csproj --no-build --settings game/.runsettings --filter "FullyQualifiedName~TerrainEditTests&FullyQualifiedName!~ReloadFromStream" -- RunConfiguration.TreatNoTestsAsError=true > test.log 2>&1
+            rc=$?
+            sleep 3
+            kill $watcher 2>/dev/null
+            exit_line=$(grep -o 'ends with exit code: .*' test.log)
+            dumps=$(ls /c/dumps/*.dmp 2>/dev/null | wc -l)
+            if [ $rc -ne 0 ] || [ "$dumps" -gt 0 ]; then
+              if [ -n "$exit_line" ] || [ "$dumps" -gt 0 ]; then crashed=$((crashed + 1)); else failed=$((failed + 1)); fi
+              echo "DIAG run $runs exit=$rc dumps=$dumps $exit_line"
+              if [ -n "$exit_line" ] || [ "$dumps" -gt 0 ]; then
+                grep -aiE "exception|unhandled|dump|process exit" procdump.log | head -n 12 | sed 's/^/DIAG procdump: /'
+                for dump in /c/dumps/*.dmp; do
+                  [ -f "$dump" ] && [ $analysed -lt 2 ] || continue
+                  analysed=$((analysed + 1))
+                  analyse "$dump"
+                  break
+                done
+              fi
+            fi
+            [ $runs -eq 1 ] && sed 's/^/DIAG first procdump: /' procdump.log | head -n 30
           done
-          long=0
-          for i in 1 2; do
-            run "rest $i" "$rest" 1200 || long=$((long + 1))
-          done
-          echo "DIAG done engine=$ENGINE short_runs=30 short_failed=$short rest_runs=2 rest_failed=$long"
+          echo "DIAG done engine=$ENGINE runs=$runs exit_crashes=$crashed test_failures=$failed"
           exit 0
