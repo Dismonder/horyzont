@@ -56,7 +56,7 @@ jobs:
         run: python -I tools/space/frame_diff.py --self-test
 
   game-part:
-    # Needs the engine from engine.yml on main: the build-and-test runners above have no engine packages.
+    # Needs the engine from engine.yml (the PR branch's own build, else main): build-and-test above has no engine packages.
     # Three machines of about equal length. "rest" takes every suite the others do not name, so a new test area is never skipped.
     name: game part ${{ matrix.part }}
     strategy:
@@ -117,11 +117,20 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Download engine from the last successful engine.yml run on main
+      - name: Download engine from engine.yml (this branch first, then main)
+        env:
+          HEAD_BRANCH: ${{ github.head_ref }}
         run: |
-          run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow engine.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          # Runs of this repository only: a fork's branch can carry the same name, and its engine must not run here.
+          run_id=""
+          for branch in "$HEAD_BRANCH" main; do
+            [ -n "$branch" ] || continue
+            run_id=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/engine.yml/runs" -f branch="$branch" -f status=success \
+              --jq '[.workflow_runs[] | select(.head_repository.full_name == env.GITHUB_REPOSITORY)][0].id // empty')
+            [ -n "$run_id" ] && break
+          done
           if [ -z "$run_id" ]; then
-            echo "::error::No successful engine.yml run on main; merge K1-01 and let engine.yml finish first."
+            echo "::error::No successful engine.yml run on this branch or main; let engine.yml finish first."
             exit 1
           fi
           echo "engine run $run_id"
