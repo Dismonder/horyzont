@@ -11,8 +11,8 @@ func _init() -> void:
 				continue
 			total += 1
 			var stream = load(dir + "/" + file)
-			var name := file.get_basename()
-			var want := group == "ambience" or name.ends_with("_loop") or (group == "music" and not name.ends_with("_sting"))
+			var name: String = file.get_basename()
+			var want: bool = group == "ambience" or name.ends_with("_loop") or (group == "music" and not name.ends_with("_sting"))
 			var looped := false
 			if stream is AudioStreamOggVorbis:
 				looped = stream.loop
