@@ -289,6 +289,20 @@ public sealed partial class K630Shots(GameComposition game, string shot, string 
 
         _pitch += pitch;
         await SettleAsync(60, 20);
+        var last = Player.PredictedFeet;
+        for (var i = 0; i < 20; i++)
+        {
+            await SettleAsync(30, 10);
+            var moved = NumVector3.Distance(last, Player.PredictedFeet);
+            last = Player.PredictedFeet;
+            if (moved < 0.02f)
+            {
+                break;
+            }
+
+            GD.Print($"K630 player still moving {moved} m");
+        }
+
 
         var up = TerrainMath.UpAt(Player.PredictedFeet);
         var direction = Player.CameraDirection;
@@ -457,6 +471,7 @@ public sealed partial class K630Shots(GameComposition game, string shot, string 
     {
         if (!await WaitAsync($"prompt {kind}", () => game.Tools!.Interaction!.Prompt is { } prompt && prompt.Kind == kind, 120))
         {
+            GD.Print($"K630 feet {Player.PredictedFeet}, eye {Player.CameraOrigin}, look {Player.CameraDirection}");
             throw new TimeoutException($"K630: no prompt {kind}, got {game.Tools!.Interaction!.Prompt?.Kind.ToString() ?? "none"}");
         }
     }
