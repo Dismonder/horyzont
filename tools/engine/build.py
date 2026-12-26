@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Build Godot with Voxel Tools, double precision and C# (.NET) for Horyzont.
 
-The only inputs are engine/engine.json, this file and engine/patches/voxel/*.patch
-(applied to Voxel Tools in name order); their SHA-256 gives the output key, so
+The only inputs are engine/engine.json, this file and engine/patches/{godot,voxel}/*.patch
+(applied to that clone in name order); their SHA-256 gives the output key, so
 engine/out/<key>/ is rebuilt only when one of them changes.
 See docs/plans/K1-01-pipeline-silnika.md.
 
@@ -25,7 +25,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 ENGINE = REPO / "engine"
 CONFIG_PATH = ENGINE / "engine.json"
-VOXEL_PATCH_DIR = ENGINE / "patches" / "voxel"
+PATCH_DIR = ENGINE / "patches"
 SRC = ENGINE / "src"
 GODOT_SRC = SRC / "godot"
 VOXEL_SRC = GODOT_SRC / "modules" / "voxel"
@@ -60,14 +60,14 @@ def load_config() -> dict:
         return json.load(f)
 
 
-def voxel_patches() -> list[Path]:
-    return sorted(VOXEL_PATCH_DIR.glob("*.patch"), key=lambda p: p.name)
+def patches(component: str) -> list[Path]:
+    return sorted((PATCH_DIR / component).glob("*.patch"), key=lambda p: p.name)
 
 
 def config_key() -> str:
     # .github/workflows/engine.yml computes the same key with cat and sha256sum.
     digest = hashlib.sha256()
-    for path in (CONFIG_PATH, Path(__file__).resolve(), *voxel_patches()):
+    for path in (CONFIG_PATH, Path(__file__).resolve(), *patches("godot"), *patches("voxel")):
         digest.update(path.read_bytes())
     return digest.hexdigest()[:12]
 
@@ -251,12 +251,14 @@ def step_fetch(ctx: Context) -> None:
     godot = ctx.config["godot"]
     voxel = ctx.config["voxel"]
     stamp = json.loads(STAMP_PATH.read_text(encoding="utf-8")) if STAMP_PATH.exists() else None
-    patches = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in voxel_patches()}
+    hashes = {
+        name: {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in patches(name)} for name in ("godot", "voxel")
+    }
     up_to_date = (
         stamp is not None
         and stamp.get("godot", {}).get("ref") == godot["ref"]
         and stamp.get("voxel", {}).get("ref") == voxel["ref"]
-        and stamp.get("voxel", {}).get("patches", {}) == patches
+        and all(stamp.get(name, {}).get("patches", {}) == hashes[name] for name in hashes)
         and (GODOT_SRC / "SConstruct").exists()
         and (VOXEL_SRC / "SCsub").exists()
     )
@@ -271,12 +273,13 @@ def step_fetch(ctx: Context) -> None:
             remove_tree(GODOT_SRC)
         ctx.run("fetch", ["git", "clone", "--depth", "1", "--branch", godot["ref"], godot["repository"], GODOT_SRC], REPO)
         ctx.run("fetch", ["git", "clone", "--depth", "1", "--branch", voxel["ref"], voxel["repository"], VOXEL_SRC], REPO)
-        for patch in voxel_patches():
-            ctx.run("fetch", ["git", "apply", "--verbose", patch], VOXEL_SRC)
+        for name, source in (("godot", GODOT_SRC), ("voxel", VOXEL_SRC)):
+            for patch in patches(name):
+                ctx.run("fetch", ["git", "apply", "--verbose", patch], source)
         if not ctx.dry_run:
             stamp = {
-                "godot": {"ref": godot["ref"], "commit": git_head(GODOT_SRC)},
-                "voxel": {"ref": voxel["ref"], "commit": git_head(VOXEL_SRC), "patches": patches},
+                "godot": {"ref": godot["ref"], "commit": git_head(GODOT_SRC), "patches": hashes["godot"]},
+                "voxel": {"ref": voxel["ref"], "commit": git_head(VOXEL_SRC), "patches": hashes["voxel"]},
             }
             STAMP_PATH.write_text(json.dumps(stamp, indent=2) + "\n", encoding="utf-8")
 
