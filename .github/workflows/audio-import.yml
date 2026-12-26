@@ -1,0 +1,79 @@
+name: audio-import
+
+on:
+  push:
+    branches: [ci-check/audio-import]
+
+jobs:
+  import:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    permissions:
+      actions: read
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+      EDITOR: godot.windows.editor.double.x86_64.mono.console.exe
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download engine from the last successful engine.yml run on main
+        run: |
+          run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow engine.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          gh run download "$run_id" --repo "$GITHUB_REPOSITORY" -n engine-windows-editor -D engine-ci/editor
+          gh run download "$run_id" --repo "$GITHUB_REPOSITORY" -n engine-nupkgs -D engine-ci/nupkgs
+
+      - name: Build game
+        run: |
+          python tools/engine/build.py activate --from engine-ci/nupkgs
+          dotnet build game/Horyzont.Game.csproj -nologo
+
+      - name: First import
+        run: bash tools/ci/godot_import.sh "$PWD/engine-ci/editor/$EDITOR" game
+
+      - name: Enable loop on the looping files
+        run: |
+          cd game/assets/audio
+          for f in ambience/*.ogg.import effects/*_loop.ogg.import music/*.ogg.import; do
+            case "$f" in *_sting.ogg.import) continue ;; esac
+            sed -i 's/^loop=false$/loop=true/' "$f"
+            grep -q '^loop=true' "$f" || { echo "::error::$f has no loop=true"; exit 1; }
+          done
+
+      - name: Second import leaves the files unchanged
+        run: |
+          cp -r game/assets/audio "$RUNNER_TEMP/audio-before"
+          bash tools/ci/godot_import.sh "$PWD/engine-ci/editor/$EDITOR" game
+          diff -r "$RUNNER_TEMP/audio-before" game/assets/audio
+          echo "unchanged"
+
+      - name: Load every stream in the engine
+        run: |
+          "engine-ci/editor/$EDITOR" --headless --path game --script res://audio_check.gd | tee audio-check.log
+          grep -q '^AUDIO CHECK done failed=0' audio-check.log
+
+      - name: What else the import touched
+        run: git status --porcelain | grep -v '^?? engine-ci' || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: audio-import
+          path: |
+            game/assets/audio/**/*.import
+          if-no-files-found: error
+          retention-days: 7
