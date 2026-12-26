@@ -291,11 +291,13 @@ public class ChestUiTests
 
         // Aiming at the chest: no dig sphere, no "something is in the way" beside its prompt, the material by its translated name.
         AssertThat(await rig.Fixture.WaitUntil(() => rig.Tools.Preview.Kind == ToolPreviewKind.None)).IsTrue();
+        var hud = new ToolHud(rig.Tools); // a headless rig builds no HUD of its own
+        rig.Tools.AddChild(hud);
         await scene.WaitFrames(2);
-        var hud = rig.Tools.GetNode<ToolHud>("ToolHud");
         var parts = hud.GetChildren().OfType<Label>().ToArray(); // the text and the crosshair
         AssertThat(parts.Length).IsEqual(2);
         AssertThat(parts.All(part => part.Visible)).IsTrue();
+        AssertThat(hud.Text).IsNotEmpty();
         AssertThat(hud.Text).NotContains(hud.Tr(ToolHud.RejectKey(RejectReason.NoLineOfSight)));
         AssertThat(hud.Text).NotContains("core:stone");
 
