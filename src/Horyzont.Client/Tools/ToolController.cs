@@ -29,6 +29,7 @@ public sealed class ToolController
     private readonly IntentPacer _pacer;
     private readonly ToolPreviewBuilder _previews;
     private ToolTarget _target;
+    private bool _pressOnProp;
 
     /// <summary>Initializes a new instance of the <see cref="ToolController"/> class.</summary>
     /// <param name="rules">Game rules (the defaults of the same build as the server).</param>
@@ -89,10 +90,21 @@ public sealed class ToolController
 
         var primary = input.PrimaryPressed || input.PrimaryHeld;
         var secondary = input.SecondaryPressed || input.SecondaryHeld;
+        if (!primary)
+        {
+            _pressOnProp = false;
+        }
+
         if (Props is { } props)
         {
             // K6-31: the hand and the multitool hit the prop under the crosshair instead of digging under it; too weak a tool sends nothing.
             props.Observe(aim, _world, Settings.Tool, clientTick);
+            if (input.PrimaryPressed)
+            {
+                // Holding on after the harvest must not dig: the press that started on a prop belongs to it until released.
+                _pressOnProp = props.HasTarget;
+            }
+
             if (props.HasTarget && primary)
             {
                 Preview = default;
@@ -122,7 +134,7 @@ public sealed class ToolController
         if (Settings.Tool == ToolKind.TerrainManipulator)
         {
             Preview = _previews.ForTerrainTool(aim, Settings, fill: secondary && !primary);
-            if (Preview.Kind == ToolPreviewKind.Sphere && (primary || secondary))
+            if (Preview.Kind == ToolPreviewKind.Sphere && (primary || secondary) && !_pressOnProp)
             {
                 var repeat = primary ? !input.PrimaryPressed : !input.SecondaryPressed;
                 if (Begin(PaceClass.Terrain, repeat, clientTick))
