@@ -4,6 +4,7 @@ using Horyzont.Client.Tools;
 using Horyzont.Core.Ids;
 using Horyzont.Core.Simulation;
 using Horyzont.Core.World;
+using Horyzont.Core.World.Blocks;
 using Horyzont.Core.World.Constructs;
 using Horyzont.Core.World.Terrain;
 
@@ -21,18 +22,22 @@ public sealed class GodotToolWorldView : IToolWorldView
 {
     private readonly WorldState _state;
     private readonly ITerrainService _terrain;
+    private readonly BlockContentTable _content;
     private readonly PlayerId _self;
 
     /// <summary>Initializes a new instance of the <see cref="GodotToolWorldView"/> class.</summary>
     /// <param name="state">The state of the server.</param>
     /// <param name="terrain">The terrain service of the server.</param>
+    /// <param name="content">Block definitions of the session.</param>
     /// <param name="self">The local player, left out of the other players.</param>
-    public GodotToolWorldView(WorldState state, ITerrainService terrain, PlayerId self)
+    public GodotToolWorldView(WorldState state, ITerrainService terrain, BlockContentTable content, PlayerId self)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(terrain);
+        ArgumentNullException.ThrowIfNull(content);
         _state = state;
         _terrain = terrain;
+        _content = content;
         _self = self;
     }
 
@@ -45,7 +50,7 @@ public sealed class GodotToolWorldView : IToolWorldView
 
     /// <inheritdoc />
     public bool RaycastConstructs(PlanetId planet, NumVector3 origin, NumVector3 direction, float maxDistance, out ConstructHit hit) =>
-        ConstructRaycast.Raycast(_state.Constructs, FrameRef.Of(planet), origin, direction, maxDistance, out hit);
+        ConstructRaycast.Raycast(_state.Constructs, _content, FrameRef.Of(planet), origin, direction, maxDistance, out hit);
 
     /// <inheritdoc />
     public bool TryGetConstruct(EntityId construct, [NotNullWhen(true)] out Construct? value) => _state.Constructs.TryGet(construct, out value);

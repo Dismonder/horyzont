@@ -30,7 +30,8 @@ public sealed class ChunkMesher
     private readonly byte[] _kind = new byte[Padded * Padded * Padded];
     private readonly byte[] _material = new byte[Padded * Padded * Padded];
     private readonly byte[] _solid = new byte[Padded * Padded * Padded];
-    private readonly byte[] _mask = new byte[Size * Size];
+    private readonly byte[] _lit = new byte[Padded * Padded * Padded];
+    private readonly ushort[] _mask = new ushort[Size * Size]; // render: material id | lit << 8
 
     /// <summary>Builds render surfaces and collision triangles of the chunk in <paramref name="input"/>.</summary>
     /// <param name="input">Chunk with border.</param>
@@ -60,7 +61,7 @@ public sealed class ChunkMesher
             }
         }
 
-        EmitShapes(cells, table, output);
+        EmitShapes(cells, table, input.Key.Chunk, output);
     }
 
     private static Vector3 Normal(Face face) => face switch
@@ -92,6 +93,7 @@ public sealed class ChunkMesher
                 _kind[i] = KindEmpty;
                 _material[i] = 0;
                 _solid[i] = 0;
+                _lit[i] = 0;
                 continue;
             }
 
@@ -99,8 +101,14 @@ public sealed class ChunkMesher
 
             // A malformed value (orientation >= 24, unknown bits, type 0 with bits) is drawn as core:missing.
             ref readonly var info = ref (state.IsWellFormed ? ref table.Get(state.TypeId) : ref table.Missing);
+            _lit[i] = info.Function == BlockFunctionKind.Light && state.FunctionState != 0 ? (byte)1 : (byte)0;
             switch (info.Shape)
             {
+                case BlockShape.Cube when info.OpenMesh is not null && state.FunctionState != 0:
+                    // An open door is a thin panel: it hides no face, collides with nothing and is drawn as a prefab shape.
+                    _kind[i] = KindShape;
+                    _solid[i] = 0;
+                    break;
                 case BlockShape.Cube:
                     _kind[i] = KindCube;
                     _solid[i] = info.HasCollision ? (byte)1 : (byte)0;
@@ -133,14 +141,17 @@ public sealed class ChunkMesher
             for (var ia = 0; ia < Size; ia++)
             {
                 var index = origin + (ia * strideA) + (ib * strideB);
-                byte value;
+                ushort value;
                 if (collision)
                 {
-                    value = _solid[index] != 0 && _solid[index + delta] == 0 ? (byte)1 : (byte)0;
+                    value = _solid[index] != 0 && _solid[index + delta] == 0 ? (ushort)1 : (ushort)0;
                 }
                 else
                 {
-                    value = _kind[index] == KindCube && _kind[index + delta] != KindCube ? _material[index] : (byte)0;
+                    // A lit block never merges with an unlit one of the same material: only its faces glow.
+                    value = _kind[index] == KindCube && _kind[index + delta] != KindCube
+                        ? (ushort)(_material[index] | (_lit[index] << 8))
+                        : (ushort)0;
                 }
 
                 _mask[(ib * Size) + ia] = value;
@@ -198,7 +209,7 @@ public sealed class ChunkMesher
         }
     }
 
-    private static void EmitQuad(int face, int layer, int ia, int ib, int width, int height, byte value, bool collision, ChunkMeshData output)
+    private static void EmitQuad(int face, int layer, int ia, int ib, int width, int height, ushort value, bool collision, ChunkMeshData output)
     {
         float layerCoordinate = (face & 1) == 0 ? layer + 1 : layer;
         var p0 = Corner(face, layerCoordinate, ia, ib);
@@ -220,11 +231,12 @@ public sealed class ChunkMesher
         var surface = output.Cubes;
         var normal = Normal((Face)face);
         var start = surface.VertexCount;
-        float materialLayer = value - 1;
-        surface.AddVertex(p0, normal, new Vector2(ia, ib), materialLayer);
-        surface.AddVertex(p1, normal, new Vector2(ia + width, ib), materialLayer);
-        surface.AddVertex(p2, normal, new Vector2(ia + width, ib + height), materialLayer);
-        surface.AddVertex(p3, normal, new Vector2(ia, ib + height), materialLayer);
+        float materialLayer = (value & 0xFF) - 1;
+        float glow = value >> 8;
+        surface.AddVertex(p0, normal, new Vector2(ia, ib), materialLayer, glow);
+        surface.AddVertex(p1, normal, new Vector2(ia + width, ib), materialLayer, glow);
+        surface.AddVertex(p2, normal, new Vector2(ia + width, ib + height), materialLayer, glow);
+        surface.AddVertex(p3, normal, new Vector2(ia, ib + height), materialLayer, glow);
         surface.AddIndex(start);
         surface.AddIndex(start + 2);
         surface.AddIndex(start + 1);
@@ -233,7 +245,7 @@ public sealed class ChunkMesher
         surface.AddIndex(start + 2);
     }
 
-    private void EmitShapes(ReadOnlySpan<uint> cells, BlockRenderTable table, ChunkMeshData output)
+    private void EmitShapes(ReadOnlySpan<uint> cells, BlockRenderTable table, ChunkPos chunk, ChunkMeshData output)
     {
         for (var x = 0; x < Size; x++)
         {
@@ -242,6 +254,11 @@ public sealed class ChunkMesher
                 for (var z = 0; z < Size; z++)
                 {
                     var index = ChunkMeshInput.Index(x, y, z);
+                    if (_lit[index] != 0)
+                    {
+                        output.AddLightCell(new CellPos((chunk.X << 4) + x, (chunk.Y << 4) + y, (chunk.Z << 4) + z));
+                    }
+
                     if (_kind[index] != KindShape)
                     {
                         continue;
@@ -249,16 +266,21 @@ public sealed class ChunkMesher
 
                     var state = new BlockState(cells[index]);
                     ref readonly var info = ref table.Get(state.TypeId);
-                    if (info.Mesh is { } mesh)
+                    if (info.OpenMesh is { } openMesh && state.FunctionState != 0)
                     {
-                        EmitShape(mesh, in info, state.Orientation, new Vector3(x, y, z), output);
+                        EmitShape(openMesh, in info, state.Orientation, new Vector3(x, y, z), collision: false, _lit[index], output);
+                    }
+                    else if (info.Mesh is { } mesh)
+                    {
+                        EmitShape(mesh, in info, state.Orientation, new Vector3(x, y, z), info.HasCollision, _lit[index], output);
                     }
                 }
             }
         }
     }
 
-    private static void EmitShape(Content.ShapeMesh mesh, in BlockRenderInfo info, byte orientation, Vector3 cell, ChunkMeshData output)
+    private static void EmitShape(
+        Content.ShapeMesh mesh, in BlockRenderInfo info, byte orientation, Vector3 cell, bool collision, byte glow, ChunkMeshData output)
     {
         var right = Normal(BlockOrientation.Right(orientation));
         var up = Normal(BlockOrientation.Up(orientation));
@@ -278,7 +300,8 @@ public sealed class ChunkMesher
                 (right * c.X) + (up * c.Y) + (back * c.Z) + center,
                 (right * n.X) + (up * n.Y) + (back * n.Z),
                 uvs[i],
-                layer);
+                layer,
+                glow);
         }
 
         var indices = mesh.Indices;
@@ -288,7 +311,7 @@ public sealed class ChunkMesher
             surface.AddIndex(start + indices[i]);
         }
 
-        if (info.HasCollision)
+        if (collision)
         {
             for (var i = 0; i < indices.Length; i++)
             {

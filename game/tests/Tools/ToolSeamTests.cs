@@ -27,7 +27,7 @@ public class ToolSeamTests
         var rig = await ToolRig.StartSoloAsync(scene, ModeFixture.NewDirectory(), Guid.NewGuid());
         using var tools = new ToolNode();
         var prediction = new Prediction();
-        tools.Initialize(rig.Composition.Client!, hello => new RemoteToolWorldView(hello, NoRemoteTerrain.Instance),
+        tools.Initialize(rig.Composition.Client!, (hello, _) => new RemoteToolWorldView(hello, NoRemoteTerrain.Instance),
             () => prediction, rig.Player, new GameRules(), NullLoggerFactory.Instance);
         tools.OnServerHello(rig.Composition.Client!.Hello!);
         prediction.Pending = tools.Pending!;
