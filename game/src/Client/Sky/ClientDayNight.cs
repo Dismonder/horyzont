@@ -113,11 +113,17 @@ public sealed partial class ClientDayNight : Node, IClientSessionListener
             return;
         }
 
-        _tick = _authoritativeTick?.Invoke() ?? _tick + 1;
+        _tick = (_authoritativeTick?.Invoke() ?? _tick + 1) + TickOffset;
         AppliedTick = _tick;
         _sun.Apply(_tick, _tickRate, SunCycleSeconds);
         UpdateSky();
     }
+
+    /// <summary>Temporary (screenshots only): ticks added to the server tick, to pick the time of day.</summary>
+    public ulong TickOffset { get; set; }
+
+    /// <summary>Temporary (screenshots only): ticks of one sun cycle.</summary>
+    public double CycleTicks => Math.Round(SunCycleSeconds * (double)_tickRate);
 
     // K5-21 decision 17: the cycle of the star system when known (equal to the home day in worlds of V1), else the home planet day.
     private float SunCycleSeconds => StarSystem is { SunCycleSeconds: > 0f } system ? system.SunCycleSeconds : _planet!.DayLengthSeconds;

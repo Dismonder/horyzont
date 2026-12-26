@@ -1,0 +1,72 @@
+# Temporary (K6-30 screenshots, never merged): engine, game build and Mesa lavapipe as the software Vulkan driver.
+name: k630-setup
+description: Engine, game build and software Vulkan for the K6-30 screenshots
+
+runs:
+  using: composite
+  steps:
+    - name: Materialise the LFS models
+      shell: bash
+      run: |
+        git lfs install --local
+        git lfs pull
+        git lfs checkout
+        if git lfs ls-files | grep -E '^[0-9a-f]+ - '; then
+          echo "::error::Git LFS files are still pointers"
+          exit 1
+        fi
+
+    - uses: actions/setup-dotnet@v4
+      with:
+        global-json-file: global.json
+
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - name: Download engine from the last successful engine.yml run on main
+      shell: bash
+      run: |
+        run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow engine.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+        test -n "$run_id"
+        echo "engine run $run_id"
+        gh run download "$run_id" --repo "$GITHUB_REPOSITORY" -n engine-windows-editor -D engine-ci/editor
+        gh run download "$run_id" --repo "$GITHUB_REPOSITORY" -n engine-nupkgs -D engine-ci/nupkgs
+        echo "EDITOR_EXE=$PWD/engine-ci/editor/godot.windows.editor.double.x86_64.mono.console.exe" >> "$GITHUB_ENV"
+
+    - name: Build and import the game
+      shell: bash
+      run: |
+        python tools/engine/build.py activate --from engine-ci/nupkgs
+        # The temporary screenshot driver is not held to the analyzers of the project.
+        dotnet build game/Horyzont.Game.csproj -nologo -p:TreatWarningsAsErrors=false -p:EnforceCodeStyleInBuild=false
+        bash tools/ci/godot_import.sh "$EDITOR_EXE" game
+
+    - name: Fetch Mesa lavapipe and the Vulkan loader (pinned, checksummed)
+      shell: bash
+      run: |
+        dl="$(cygpath -u "$RUNNER_TEMP")/k630-vulkan"
+        mkdir -p "$dl"
+        curl -fsSL -o "$dl/mesa.7z" https://github.com/pal1000/mesa-dist-win/releases/download/26.3.3/mesa3d-26.3.3-release-msvc.7z
+        curl -fsSL -o "$dl/loader.zip" https://sdk.lunarg.com/sdk/download/1.4.370.0/windows/VulkanRT-X64-1.4.370.0-Components.zip
+        echo "13e1eac06eae95235d9fc539479e76249aae620073db2a9f3724c25a4d92f48c  $dl/mesa.7z" | sha256sum -c -
+        echo "c6da9e9a9cd77302e93fa4d1c5e1bbe7587abad80108d5dbebebe0d9ee9dd82f  $dl/loader.zip" | sha256sum -c -
+        7z x "$dl/mesa.7z" -o"$(cygpath -w "$dl/mesa")" -y > /dev/null
+        7z x "$dl/loader.zip" -o"$(cygpath -w "$dl/loader")" -y > /dev/null
+        icd="$(find "$dl/mesa" -path '*x64*' -name 'lvp_icd*.json' | head -1)"
+        loader="$(find "$dl/loader" -ipath '*x64/vulkan-1.dll' | head -1)"
+        test -n "$icd"
+        test -n "$loader"
+        cp "$loader" engine-ci/editor/
+        echo "LVP_ICD=$(cygpath -w "$icd")" >> "$GITHUB_ENV"
+
+    - name: Register the software driver and enlarge the display
+      shell: pwsh
+      run: |
+        # The runner is elevated, so the Vulkan loader ignores the environment variables: register the ICD in the registry too.
+        $key = 'HKLM:\SOFTWARE\Khronos\Vulkan\Drivers'
+        New-Item -Path $key -Force | Out-Null
+        New-ItemProperty -Path $key -Name $env:LVP_ICD -Value 0 -PropertyType DWord -Force | Out-Null
+        "VK_DRIVER_FILES=$env:LVP_ICD" >> $env:GITHUB_ENV
+        "VK_ICD_FILENAMES=$env:LVP_ICD" >> $env:GITHUB_ENV
+        try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Host "resolution unchanged: $_" }

@@ -218,6 +218,12 @@ public partial class Boot : Node
         }
 
         AddChild(composition.Root);
+        // Temporary (screenshots only, never merged): see K630Shots.
+        if (System.Environment.GetEnvironmentVariable("K630_SHOT") is { Length: > 0 } shot)
+        {
+            AddChild(new K630Shots(composition, shot, System.Environment.GetEnvironmentVariable("K630_OUT")!));
+        }
+
         try
         {
             if (await composition.StartAsync(CancellationToken.None) is { } exit)

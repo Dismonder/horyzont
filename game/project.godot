@@ -18,6 +18,10 @@ project/assembly_name="Horyzont.Game"
 locale/fallback="en"
 locale/translations=PackedStringArray("res://locale/tools.en.translation", "res://locale/tools.pl.translation", "res://locale/items.en.translation", "res://locale/items.pl.translation", "res://locale/ui.en.translation", "res://locale/ui.pl.translation")
 
+[editor]
+
+import/use_multiple_threads=false
+
 [input]
 
 move_forward={
