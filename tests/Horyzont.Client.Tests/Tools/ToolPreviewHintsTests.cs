@@ -96,7 +96,13 @@ public sealed class ToolPreviewHintsTests
         var preview = new ToolPreviewBuilder(world.Rules, world).ForTerrainTool(aim, Settings(world), fill: false);
 
         Assert.Equal(RejectReason.NoLineOfSight, preview.Hint);
+        Assert.Equal(ToolPreviewKind.None, preview.Kind); // the block under the crosshair gets no dig sphere
         Assert.Equal(RejectReason.NoLineOfSight, world.Sim.Submit(player, Dig(aim, 1f, fill: false)).Reason);
+
+        var beside = aim with { Direction = Vector3.Normalize(world.Ground(-3f) - aim.Eye) };
+        var besidePreview = new ToolPreviewBuilder(world.Rules, world).ForTerrainTool(beside, Settings(world), fill: false);
+        Assert.Equal(ToolPreviewKind.Sphere, besidePreview.Kind); // digging next to a block works as before
+        Assert.Equal(RejectReason.None, besidePreview.Hint);
     }
 
     [Fact]

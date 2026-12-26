@@ -6,6 +6,7 @@ using Horyzont.Core.Ids;
 using Horyzont.Core.Protocol.Messages;
 using Horyzont.Core.Simulation;
 using Horyzont.Core.World;
+using Horyzont.Core.World.Blocks;
 using Horyzont.Core.World.Constructs;
 using Horyzont.Core.World.Terrain;
 
@@ -19,6 +20,7 @@ public sealed class RemoteToolWorldView : IToolWorldView
 {
     private readonly IReadOnlyList<PlanetParams> _planets;
     private readonly IRemoteTerrainRaycast _terrain;
+    private readonly BlockContentTable _content;
     private readonly ConstructMirror? _constructs;
     private readonly EntityMirror? _entities;
     private readonly PlayerId _self;
@@ -27,21 +29,25 @@ public sealed class RemoteToolWorldView : IToolWorldView
     /// <param name="hello">Accepted handshake.</param>
     /// <param name="terrain">Remote terrain raycaster.</param>
     public RemoteToolWorldView(ServerHello hello, IRemoteTerrainRaycast terrain)
-        : this(hello, terrain, null, null)
+        : this(hello, terrain, BlockContentTable.Empty, null, null)
     {
     }
 
     /// <summary>Initializes a remote view with the replicated constructs and players.</summary>
     /// <param name="hello">Accepted handshake.</param>
     /// <param name="terrain">Remote terrain raycaster.</param>
+    /// <param name="content">Block definitions of the session.</param>
     /// <param name="constructs">Mirror of the constructs; none when null.</param>
     /// <param name="entities">Mirror of the other players; none when null.</param>
-    public RemoteToolWorldView(ServerHello hello, IRemoteTerrainRaycast terrain, ConstructMirror? constructs, EntityMirror? entities)
+    public RemoteToolWorldView(
+        ServerHello hello, IRemoteTerrainRaycast terrain, BlockContentTable content, ConstructMirror? constructs, EntityMirror? entities)
     {
         ArgumentNullException.ThrowIfNull(hello);
         ArgumentNullException.ThrowIfNull(terrain);
+        ArgumentNullException.ThrowIfNull(content);
         _planets = hello.Planets;
         _terrain = terrain;
+        _content = content;
         _constructs = constructs;
         _entities = entities;
         _self = hello.YourPlayer;
@@ -76,7 +82,7 @@ public sealed class RemoteToolWorldView : IToolWorldView
             return false;
         }
 
-        return ConstructRaycast.Raycast(_constructs.Store, FrameRef.Of(planet), origin, direction, maxDistance, out hit);
+        return ConstructRaycast.Raycast(_constructs.Store, _content, FrameRef.Of(planet), origin, direction, maxDistance, out hit);
     }
 
     /// <inheritdoc />

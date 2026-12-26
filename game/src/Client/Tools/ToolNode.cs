@@ -42,7 +42,7 @@ public sealed partial class ToolNode : Node, IClientSessionListener
     private const int ShipObserveEveryTicks = 6;
 
     private ClientRuntime? _client;
-    private Func<ServerHello, IToolWorldView>? _views;
+    private Func<ServerHello, BlockContentTable, IToolWorldView>? _views;
     private Func<IEditPrediction>? _predictionFactory;
     private IEditPrediction? _prediction;
     private ILocalPlayerView? _player;
@@ -171,7 +171,7 @@ public sealed partial class ToolNode : Node, IClientSessionListener
     {
         ArgumentNullException.ThrowIfNull(server);
         ArgumentNullException.ThrowIfNull(terrain);
-        Initialize(client, hello => new GodotToolWorldView(server.State, terrain(), hello.YourPlayer),
+        Initialize(client, (hello, content) => new GodotToolWorldView(server.State, terrain(), content, hello.YourPlayer),
             () => NoEditPrediction.Instance, player, rules, loggers);
     }
 
@@ -183,7 +183,7 @@ public sealed partial class ToolNode : Node, IClientSessionListener
     /// <param name="rules">Game rules.</param>
     /// <param name="loggers">Loggers.</param>
     public void Initialize(
-        ClientRuntime client, Func<ServerHello, IToolWorldView> views, Func<IEditPrediction> prediction,
+        ClientRuntime client, Func<ServerHello, BlockContentTable, IToolWorldView> views, Func<IEditPrediction> prediction,
         ILocalPlayerView player, GameRules rules, ILoggerFactory loggers)
     {
         ArgumentNullException.ThrowIfNull(client);
@@ -229,7 +229,8 @@ public sealed partial class ToolNode : Node, IClientSessionListener
     public void OnServerHello(ServerHello hello)
     {
         ArgumentNullException.ThrowIfNull(hello);
-        _view = _views!(hello);
+        var content = BlockContentTable.Create(hello.BlockTypes, BlockDefinitions ?? new Dictionary<string, BlockTypeDef>());
+        _view = _views!(hello, content);
         _prediction = _predictionFactory!();
         Pending = new PendingIntentTracker(_prediction, _loggers!.CreateLogger<PendingIntentTracker>());
         Blocks = BlockPalette.FromHello(hello);
@@ -239,7 +240,6 @@ public sealed partial class ToolNode : Node, IClientSessionListener
         Controller = new ToolController(
             _rules, _view, new RecordingSender(new SessionIntentSender(_client!.Session), _sent, YieldAtRisk), Pending, Blocks, Materials,
             _loggers!.CreateLogger<ToolController>());
-        var content = BlockContentTable.Create(hello.BlockTypes, BlockDefinitions ?? new Dictionary<string, BlockTypeDef>());
         Controller.Props = Inventory is { } held && PropStates is { } propStates && PropSource is { } propSource && PropContent is { Props.Count: > 0 } propContent
             ? new PropInteraction(new PropPicker(propSource, propStates), propStates, propContent, new HotbarHeldTool(held.Inventory, held.Selection), _rules)
             : null;

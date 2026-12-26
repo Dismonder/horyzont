@@ -379,9 +379,9 @@ Każdy krok kończy się zielonym budowaniem i testami; commity w formacie Conve
 - [x] D1. Testy z tabeli etapu D (czerwone). Commit `test(client): add block interaction and chest tests`.
 - [x] D2. `src/Horyzont.Client/Blocks/*`, `ClientInventory` (cudze kontenery), `ChestSession`, `InventoryInteraction` (skrzynia), `ConstructMirror` (49), `ClientReplication` (46). Commit `feat(client): open chests and interact with blocks`.
 - [x] D3. Akcja `block_interact` (E) w `project.godot`, `ToolInputReader`, `ToolNode`, `BlockPromptHud`. Commit `feat(game): add the interact key and block prompts`.
-- [x] D4 (struktura i zachowanie; **wygląd do oceny przez Dismonda, brak zrzutów** — właściciel zakazał uruchamiania gry z oknem; zrzuty i ocena wyglądu w D6). **Najpierw wygląd statyczny:** `ChestPanel`, przyciski i przełącznik dostępu w `InventoryScreen` — zrzuty ekranu skrzyni i podpowiedzi oceniane krytycznie, potem akceptacja Dismonda; dopiero potem dopracowanie zachowania. Commit `feat(game): add the chest panel to the inventory screen`.
+- [x] D4 (struktura i zachowanie; **wygląd do oceny przez Dismonda, brak zrzutów** — właściciel zakazał uruchamiania gry z oknem; zrzuty i ocena wyglądu w D6). **Najpierw wygląd statyczny:** `ChestPanel`, przyciski i przełącznik dostępu w `InventoryScreen` — zrzuty ekranu skrzyni i podpowiedzi oceniane krytycznie, potem akceptacja Dismonda; dopiero potem dopracowanie zachowania. Commit `feat(game): add the chest panel to the inventory screen`. **2026-12-26:** właściciel przyjął wygląd bloków jako tymczasowy; modele powstaną w osobnym pakiecie.
 - [x] D5. Teksty PL/EN (`items.csv`, `tools.csv`, `blocks.csv`), import tłumaczeń (`--import`). Commit `feat(game): translate functional block texts`.
-- [ ] D6. Test ręczny solo ze zrzutami w `docs/reports/k6-30/`, sprawdzenie, opis PR z odstępstwami i DO USTALENIA.
+- [x] D6. Test ręczny solo ze zrzutami w `docs/reports/k6-30/`, sprawdzenie, opis PR z odstępstwami i DO USTALENIA. **2026-12-26:** właściciel przyjął wygląd bloków jako tymczasowy (modele w osobnym pakiecie); zrzuty pochodzą z renderowania programowego na runnerze GitHuba, nie z ręcznej gry.
 
 ### Sprawdzenie na końcu każdego etapu
 
@@ -724,3 +724,23 @@ Przegląd: 2 wymagane, 3 zalecane, 2 drobne. Każde twierdzenie sprawdzono w kod
 - [x] **Drobne 6 i 7.** Odmowa spójności zwraca indeks składowej, która dotknęła bloku (`componentIndex`, nie ostatnia składowa); kontener do sprawdzenia jest szukany przez `TryGetOfBlock(..., ContainerKind.Chest, ...)`, nie przez `IsBlockHost`.
 - **Zmiana w testach spoza wykazu:** `SurvivalHashTests.BlockEntityChange_ChangesHash` porównuje teraz skrzynię publiczną z prywatną i skrzynię z jej brakiem (kontener bez stanu jest nieosiągalny); `BlockEntitySet_KindChange_Fails` tworzy kontener i stan w jednej złożonej.
 - **Nie sprawdzono:** `game/Horyzont.Game.sln` nie zbudowano w tym worktree (brak pakietu `Godot.NET.Sdk`; `godot-local` nieaktywowany); żadna z poprawek nie dotyka `game/`. gdUnit nie uruchamiano.
+
+### Celowanie przez otwarte drzwi (2026-12-26)
+
+- **Decyzja właściciela:** celownik przechodzi przez otwarte drzwi, a zamyka się je, celując w widoczne skrzydło. **Powód:** promień zatrzymywał się na każdej niepustej komórce, więc patrząc przez otwarte drzwi na skrzynię, gracz dostawał „Zamknij drzwi”, a stojąc w przejściu (oko w komórce drzwi) dostawał `NoLineOfSight` dla innych komórek.
+- **Skrzydło:** `DoorPanel` (Core) to płyta 0,1 m przy ścianie -X bloku, obracana orientacją. Z jej grubości korzysta siatka `builtin:door_open`, a test `OpenDoor_DrawnPanelIsTheBoxTheAimRayHits_InEveryOrientation` porównuje narysowaną siatkę z pudełkiem w 24 orientacjach. `ConstructRaycast` dostaje `BlockContentTable`, żeby wiedzieć, które bloki są drzwiami.
+- **`ConstructHit.Face`** to nadal ściana, którą promień wszedł do komórki (także gdy skrzydło trafiono z innej strony), więc para (komórka, ściana) jest ta sama co przed zmianą i nie powstaje nowe miejsce postawienia bloku. Promień zaczynający się wewnątrz skrzydła przechodzi przez nie (otwarte drzwi nie mają kolizji).
+- **Walidator:** komórka, której widoczność sprawdza, nadal zatrzymuje promień cała (przełączanie drzwi i stawianie przy ich ścianie działa jak dotąd); pozostałe otwarte drzwi zasłaniają tylko skrzydłem.
+- **Ograniczenie (jak przy innych blokach):** klient celuje promieniem z celownika, serwer sprawdza odcinek od oka do środka komórki; przy częściowym zasłonięciu przez skrzydło serwer może odmówić `NoLineOfSight` mimo podpowiedzi.
+- **Test silnika:** `ChestUiTests.SoloGame_InteractionKeyOnADoor_OpensItOnTheServer` stawiał drzwi środkiem komórki pod celownikiem i po otwarciu oczekiwał podpowiedzi „zamknij”; teraz stawia je tak, by celownik trafiał w skrzydło.
+
+### Cztery usterki widoku (2026-12-26)
+
+- **Decyzja właściciela:** poprawić cztery usterki i scalić pakiet; modele i tekstury bloków robi osobny pakiet.
+- **Włączona lampa świeci:** `ChunkMesher` wpisuje w `UV2.y` flagę świecenia (ściany włączonej i wyłączonej lampy się nie łączą), a `blocks.gdshader` bierze kolor z `glow_colors` (jeden na materiał, z `BlockContentTable`). Liczba świecących bloków nie ma limitu; limit 32 dotyczy tylko świateł. **[odstępstwo]** materiał emisyjny lampy był przewidziany w K8-50.
+- **Siła świecenia:** AgX wybiela jasne kolory, więc shader podnosi kolor do kwadratu i mnoży przez 3 (próg bloom nieba to 1,2).
+- **Otwarty ekwipunek lub skrzynia:** tekst narzędzia i celownik są ukryte (podpowiedź E była ukrywana już wcześniej).
+- **Blok pod celownikiem:** manipulator terenu nie rysuje kuli, a „Coś zasłania” nie pokazuje się obok podpowiedzi interakcji. Kopanie obok bloku działa jak dotąd.
+- **Nazwa materiału:** pasek narzędzia pokazuje przetłumaczoną nazwę przedmiotu z urobku (`ITEM_*`), bez nowych tekstów. `core:bedrock` nie ma takiej nazwy, ale nie jest w palecie.
+- **Zrzuty:** `docs/reports/k6-30/`, renderowanie programowe (lavapipe); na karcie graficznej właściciela wygląd może się różnić.
+- **Poza zakresem:** linia narzędzia budowlanego nadal pokazuje surowy klucz bloku.
