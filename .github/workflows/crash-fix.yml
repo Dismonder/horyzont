@@ -5,16 +5,25 @@ on:
 permissions:
   actions: read
   contents: read
+env:
+  # Engine runs of branch build/godot-4.8: "old" has the two voxel patches, "new" also has the finalizer patch.
+  OLD_ENGINE_RUN: "51923265292"
+  NEW_ENGINE_RUN: "51964629141"
 jobs:
-  exit-crash:
-    name: ${{ matrix.engine }} ${{ matrix.copy }}
+  proof:
+    name: ${{ matrix.kind }} ${{ matrix.copy }}
     strategy:
       fail-fast: false
       matrix:
-        engine: [patched]
-        copy: [a, b, c, d, e, f, g, h, i]
+        kind: [exit, random, rest]
+        copy: [1, 2, 3, 4, 5, 6]
+        include:
+          - { kind: exit, copy: 7 }
+          - { kind: exit, copy: 8 }
+          - { kind: exit, copy: 9 }
+          - { kind: exit, copy: 10 }
     runs-on: windows-latest
-    timeout-minutes: 75
+    timeout-minutes: 90
     defaults:
       run:
         shell: bash
@@ -28,252 +37,71 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Engine
+      - name: Engines
         env:
           GH_TOKEN: ${{ github.token }}
-          # Engine runs of branch build/godot-4.8: with the two patches, and the one before them.
-          ENGINE_RUN: ${{ matrix.engine == 'patched' && '51923265292' || '51917774754' }}
         run: |
-          gh run download "$ENGINE_RUN" --repo "$GITHUB_REPOSITORY" -n engine-windows-editor -D engine-ci/editor
-          gh run download "$ENGINE_RUN" --repo "$GITHUB_REPOSITORY" -n engine-nupkgs -D engine-ci/nupkgs
+          gh run download "$NEW_ENGINE_RUN" --repo "$GITHUB_REPOSITORY" -n engine-windows-editor -D engine-ci/new
+          gh run download "$NEW_ENGINE_RUN" --repo "$GITHUB_REPOSITORY" -n engine-nupkgs -D engine-ci/nupkgs
+          [ "${{ matrix.kind }}" = exit ] && gh run download "$OLD_ENGINE_RUN" --repo "$GITHUB_REPOSITORY" -n engine-windows-editor -D engine-ci/old
           python tools/engine/build.py activate --from engine-ci/nupkgs
-          ls engine-ci/editor
+          # The editor runs the game with the GodotSharp next to it, so the two builds differ there.
+          sha256sum engine-ci/*/GodotSharp/Api/Debug/GodotSharp.dll
+          grep -h '"key"' engine-ci/*/manifest.json
       - name: Game
         run: |
           dotnet build game/Horyzont.Game.csproj -nologo -v:q
-          bash tools/ci/godot_import.sh "$PWD/engine-ci/editor/godot.windows.editor.double.x86_64.mono.console.exe" game > import.log 2>&1 || { tail -n 30 import.log; exit 1; }
-      - name: ProcDump
-        run: |
-          curl -sSfLo procdump.zip https://download.sysinternals.com/files/Procdump.zip
-          powershell -NoProfile -Command "Expand-Archive -Path procdump.zip -DestinationPath C:\\procdump -Force"
-          mkdir -p /c/dumps
-      - name: Repeat until exits are counted
-        env:
-          GODOT_BIN: ${{ github.workspace }}/engine-ci/editor/godot.windows.editor.double.x86_64.mono.console.exe
-          ENGINE: ${{ matrix.engine }}
+          bash tools/ci/godot_import.sh "$PWD/engine-ci/new/godot.windows.editor.double.x86_64.mono.console.exe" game > import.log 2>&1 || { tail -n 30 import.log; exit 1; }
+      - name: Repeat
         run: |
           set +e
-          CDB="/c/Program Files (x86)/Windows Kits/10/Debuggers/x64/cdb.exe"
-          [ -x "$CDB" ] || echo "DIAG no cdb on this runner"
-          exedir="$(cygpath -w "$PWD/engine-ci/editor")"
+          logs="$APPDATA/Godot/app_userdata"
 
-          analyse() { # dump
-            local d="$(cygpath -w "$1")"
-            cdbq() { MSYS_NO_PATHCONV=1 "$CDB" -z "$d" -i "$exedir" -y "$exedir;srv*C:\\sym*https://msdl.microsoft.com/download/symbols" -c ".reload; $1 q" 2>&1; }
-            cdbq ".exr -1; .ecxr; .lines -e; kn 60;" > cdb.txt
-            grep -aE "ExceptionAddress|ExceptionCode|Parameter\[|^[0-9a-f]{2} " cdb.txt | head -n 70 | sed 's/^/DIAG cdb: /'
-            grep -qaE "^00 " cdb.txt || head -n 80 cdb.txt | sed 's/^/DIAG raw: /'
-            if [ -z "$SYMBOLS" ]; then
-              # Without symbols of the engine, the strings which each frame's code loads name the function:
-              # ERR_* and ZN_ASSERT pass their function, file and message as literals.
-              # RetAddr of a frame points into the next one; @rip covers the faulting frame itself.
-              { echo "rip rip @rip faulting"; grep -aE "^[0-9a-f]{2} " cdb.txt | head -n 16; } > frames.txt
-              while read -r n sp ret site; do
-                echo "DIAG frame $n $site (strings below: the code which returns to $ret)"
-                cdbq ".ecxr; ub $ret L80;" < /dev/null | grep -a "lea " | grep -oE "\([0-9a-f]{8}\`[0-9a-f]{8}\)" | tr -d '()' | sed 's/^/da /; s/$/;/' | tr '\n' ' ' > cmds.txt
-                [ -s cmds.txt ] && cdbq "$(cat cmds.txt)" < /dev/null | grep -a '"' | sed 's/^[^"]*//' | sort -u | grep -aE '[A-Za-z_]{4}' | head -n 14 | sed 's/^/DIAG str: /'
-              done < frames.txt
-            fi
-            cdbq "~*kn 14;" | grep -aE "Id:|^[0-9a-f]{2} " | head -n 160 | sed 's/^/DIAG thread: /'
+          one() { # engine filter limit -> sets rc and exit_line
+            export GODOT_BIN="$PWD/engine-ci/$1/godot.windows.editor.double.x86_64.mono.console.exe"
+            timeout "$3" dotnet test game/Horyzont.Game.csproj --no-build --settings game/.runsettings --filter "$2" -- RunConfiguration.TreatNoTestsAsError=true > test.log 2>&1
+            rc=$?
+            MSYS_NO_PATHCONV=1 taskkill /F /IM godot.windows.editor.double.x86_64.mono.exe > /dev/null 2>&1
+            exit_line=$(grep -o 'ends with exit code: .*' test.log)
+          }
+          show() { # label
+            echo "PROOF $1 rc=$rc $exit_line"
+            grep -aE "Failed |Error Message|Test Run Aborted|The active test run was aborted" test.log | head -n 12 | sed 's/^/PROOF test: /'
+            grep -ahE "FATAL|Assertion failed" "$logs"/*/logs/*.log 2>/dev/null | head -n 8 | sed 's/^/PROOF log: /'
           }
 
-          runs=0; crashed=0; failed=0; analysed=0
-          end=$((SECONDS + 1800))
-          while [ $SECONDS -lt $end ]; do
-            runs=$((runs + 1))
-            rm -f /c/dumps/*.dmp stop.flag
-            : > procdump.log
-            # The adapter starts Godot several times (version, compile, tests) and ProcDump follows one process:
-            # start a new watcher each time until the tests are over.
-            ( while [ ! -f stop.flag ]; do
-                /c/procdump/procdump64.exe -accepteula -g -b -e 1 -f 80000003 -n 1 -w godot.windows.editor.double.x86_64.mono.exe 'C:\dumps' >> procdump.log 2>&1
-              done ) &
-            watcher=$!
-            sleep 2
-            timeout 200 dotnet test game/Horyzont.Game.csproj --no-build --settings game/.runsettings --filter "FullyQualifiedName~TerrainEditTests&FullyQualifiedName!~ReloadFromStream" -- RunConfiguration.TreatNoTestsAsError=true > test.log 2>&1
-            rc=$?
-            # Time to finish the last dump, then stop the watcher which waits for a next process.
-            sleep 5
-            touch stop.flag
-            MSYS_NO_PATHCONV=1 taskkill /F /IM procdump64.exe > /dev/null 2>&1
-            wait $watcher
-            tr -d '\000' < procdump.log | tr -d '\r' | grep -E 'Process:|Exception|Dump [0-9]|Process Exit' > procdump.txt
-            exit_line=$(grep -o 'ends with exit code: .*' test.log)
-            dumps=$(ls /c/dumps/*.dmp 2>/dev/null | wc -l)
-            if [ -n "$exit_line" ]; then
-              crashed=$((crashed + 1))
-              echo "DIAG run $runs exit=$rc dumps=$dumps $exit_line"
-              head -n 60 procdump.txt | sed 's/^/DIAG procdump: /'
-              ls -l /c/dumps | sed 's/^/DIAG files: /'
-              if [ $analysed -lt 2 ]; then
-                # The first breakpoint of the run is the place of the crash, later ones are its consequences.
-                name=$(grep -A3 'Exception: 80000003' procdump.txt | grep -oE '[^\\ ]+\.dmp' | head -n 1)
-                dump="/c/dumps/$name"
-                [ -f "$dump" ] && { analysed=$((analysed + 1)); analyse "$dump"; }
-              fi
-            elif [ $rc -ne 0 ]; then
-              failed=$((failed + 1))
-              echo "DIAG run $runs exit=$rc test failure"
-            fi
-            [ $analysed -ge 2 ] && break
-            [ $runs -eq 1 ] && head -n 60 procdump.txt | sed 's/^/DIAG first procdump: /'
-          done
-          echo "DIAG done engine=$ENGINE runs=$runs exit_crashes=$crashed test_failures=$failed"
-          exit 0
-  symbols-engine:
-    runs-on: windows-latest
-    timeout-minutes: 180
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
-      - name: Build the editor with a PDB
-        run: |
-          python -m pip install scons zstandard
-          python - <<'PY'
-          import json, pathlib
-          p = pathlib.Path("engine/engine.json")
-          c = json.loads(p.read_text(encoding="utf-8"))
-          c["build"]["sconsFlags"]["all"].append("debug_symbols=yes")
-          p.write_text(json.dumps(c, indent=2), encoding="utf-8")
-          PY
-          python tools/engine/build.py fetch
-          python tools/engine/build.py editor
-          mkdir symbols
-          cp engine/src/godot/bin/godot.windows.editor.double.x86_64.mono*.exe engine/src/godot/bin/*.pdb symbols/
-          ls -l symbols
-      - uses: actions/upload-artifact@v4
-        with:
-          name: editor-symbols
-          path: symbols
-          if-no-files-found: error
-          retention-days: 3
-  exit-crash-symbols:
-    needs: symbols-engine
-    name: symbols ${{ matrix.copy }}
-    strategy:
-      fail-fast: false
-      matrix:
-        engine: [patched]
-        copy: [a, b, c, d, e, f, g, h, i]
-    runs-on: windows-latest
-    timeout-minutes: 75
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          lfs: true
-      - uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Engine
-        env:
-          GH_TOKEN: ${{ github.token }}
-          # Engine runs of branch build/godot-4.8: with the two patches, and the one before them.
-          ENGINE_RUN: ${{ matrix.engine == 'patched' && '51923265292' || '51917774754' }}
-        run: |
-          gh run download "$ENGINE_RUN" --repo "$GITHUB_REPOSITORY" -n engine-windows-editor -D engine-ci/editor
-          gh run download "$ENGINE_RUN" --repo "$GITHUB_REPOSITORY" -n engine-nupkgs -D engine-ci/nupkgs
-          python tools/engine/build.py activate --from engine-ci/nupkgs
-          ls engine-ci/editor
-      - name: Game
-        run: |
-          dotnet build game/Horyzont.Game.csproj -nologo -v:q
-          bash tools/ci/godot_import.sh "$PWD/engine-ci/editor/godot.windows.editor.double.x86_64.mono.console.exe" game > import.log 2>&1 || { tail -n 30 import.log; exit 1; }
-      - uses: actions/download-artifact@v4
-        with:
-          name: editor-symbols
-          path: symbols
-      - name: Editor with symbols
-        run: cp symbols/* engine-ci/editor/ && ls -l engine-ci/editor
-      - name: ProcDump
-        run: |
-          curl -sSfLo procdump.zip https://download.sysinternals.com/files/Procdump.zip
-          powershell -NoProfile -Command "Expand-Archive -Path procdump.zip -DestinationPath C:\\procdump -Force"
-          mkdir -p /c/dumps
-      - name: Repeat until exits are counted
-        env:
-          GODOT_BIN: ${{ github.workspace }}/engine-ci/editor/godot.windows.editor.double.x86_64.mono.console.exe
-          ENGINE: ${{ matrix.engine }}
-          SYMBOLS: "1"
-        run: |
-          set +e
-          CDB="/c/Program Files (x86)/Windows Kits/10/Debuggers/x64/cdb.exe"
-          [ -x "$CDB" ] || echo "DIAG no cdb on this runner"
-          exedir="$(cygpath -w "$PWD/engine-ci/editor")"
-
-          analyse() { # dump
-            local d="$(cygpath -w "$1")"
-            cdbq() { MSYS_NO_PATHCONV=1 "$CDB" -z "$d" -i "$exedir" -y "$exedir;srv*C:\\sym*https://msdl.microsoft.com/download/symbols" -c ".reload; $1 q" 2>&1; }
-            cdbq ".exr -1; .ecxr; .lines -e; kn 60;" > cdb.txt
-            grep -aE "ExceptionAddress|ExceptionCode|Parameter\[|^[0-9a-f]{2} " cdb.txt | head -n 70 | sed 's/^/DIAG cdb: /'
-            grep -qaE "^00 " cdb.txt || head -n 80 cdb.txt | sed 's/^/DIAG raw: /'
-            if [ -z "$SYMBOLS" ]; then
-              # Without symbols of the engine, the strings which each frame's code loads name the function:
-              # ERR_* and ZN_ASSERT pass their function, file and message as literals.
-              # RetAddr of a frame points into the next one; @rip covers the faulting frame itself.
-              { echo "rip rip @rip faulting"; grep -aE "^[0-9a-f]{2} " cdb.txt | head -n 16; } > frames.txt
-              while read -r n sp ret site; do
-                echo "DIAG frame $n $site (strings below: the code which returns to $ret)"
-                cdbq ".ecxr; ub $ret L80;" < /dev/null | grep -a "lea " | grep -oE "\([0-9a-f]{8}\`[0-9a-f]{8}\)" | tr -d '()' | sed 's/^/da /; s/$/;/' | tr '\n' ' ' > cmds.txt
-                [ -s cmds.txt ] && cdbq "$(cat cmds.txt)" < /dev/null | grep -a '"' | sed 's/^[^"]*//' | sort -u | grep -aE '[A-Za-z_]{4}' | head -n 14 | sed 's/^/DIAG str: /'
-              done < frames.txt
-            fi
-            cdbq "~*kn 14;" | grep -aE "Id:|^[0-9a-f]{2} " | head -n 160 | sed 's/^/DIAG thread: /'
-          }
-
-          runs=0; crashed=0; failed=0; analysed=0
-          end=$((SECONDS + 1800))
-          while [ $SECONDS -lt $end ]; do
-            runs=$((runs + 1))
-            rm -f /c/dumps/*.dmp stop.flag
-            : > procdump.log
-            # The adapter starts Godot several times (version, compile, tests) and ProcDump follows one process:
-            # start a new watcher each time until the tests are over.
-            ( while [ ! -f stop.flag ]; do
-                /c/procdump/procdump64.exe -accepteula -g -b -e 1 -f 80000003 -n 1 -w godot.windows.editor.double.x86_64.mono.exe 'C:\dumps' >> procdump.log 2>&1
-              done ) &
-            watcher=$!
-            sleep 2
-            timeout 200 dotnet test game/Horyzont.Game.csproj --no-build --settings game/.runsettings --filter "FullyQualifiedName~TerrainEditTests&FullyQualifiedName!~ReloadFromStream" -- RunConfiguration.TreatNoTestsAsError=true > test.log 2>&1
-            rc=$?
-            # Time to finish the last dump, then stop the watcher which waits for a next process.
-            sleep 5
-            touch stop.flag
-            MSYS_NO_PATHCONV=1 taskkill /F /IM procdump64.exe > /dev/null 2>&1
-            wait $watcher
-            tr -d '\000' < procdump.log | tr -d '\r' | grep -E 'Process:|Exception|Dump [0-9]|Process Exit' > procdump.txt
-            exit_line=$(grep -o 'ends with exit code: .*' test.log)
-            dumps=$(ls /c/dumps/*.dmp 2>/dev/null | wc -l)
-            if [ -n "$exit_line" ]; then
-              crashed=$((crashed + 1))
-              echo "DIAG run $runs exit=$rc dumps=$dumps $exit_line"
-              head -n 60 procdump.txt | sed 's/^/DIAG procdump: /'
-              ls -l /c/dumps | sed 's/^/DIAG files: /'
-              if [ $analysed -lt 2 ]; then
-                # The first breakpoint of the run is the place of the crash, later ones are its consequences.
-                name=$(grep -A3 'Exception: 80000003' procdump.txt | grep -oE '[^\\ ]+\.dmp' | head -n 1)
-                dump="/c/dumps/$name"
-                [ -f "$dump" ] && { analysed=$((analysed + 1)); analyse "$dump"; }
-              fi
-            elif [ $rc -ne 0 ]; then
-              failed=$((failed + 1))
-              echo "DIAG run $runs exit=$rc test failure"
-            fi
-            [ $analysed -ge 2 ] && break
-            [ $runs -eq 1 ] && head -n 60 procdump.txt | sed 's/^/DIAG first procdump: /'
-          done
-          echo "DIAG done engine=$ENGINE runs=$runs exit_crashes=$crashed test_failures=$failed"
-          exit 0
+          case "${{ matrix.kind }}" in
+            exit)
+              # Short runs, old and new engine taking turns on the same machine.
+              declare -A runs=([old]=0 [new]=0) exits=([old]=0 [new]=0) hangs=([old]=0 [new]=0) failed=([old]=0 [new]=0)
+              end=$((SECONDS + 2700))
+              while [ $SECONDS -lt $end ]; do
+                for e in old new; do
+                  one $e "FullyQualifiedName~TerrainEditTests&FullyQualifiedName!~ReloadFromStream" 200
+                  runs[$e]=$((runs[$e] + 1))
+                  if [ $rc -eq 124 ]; then hangs[$e]=$((hangs[$e] + 1)); show "$e run ${runs[$e]} hang"
+                  elif [ -n "$exit_line" ]; then exits[$e]=$((exits[$e] + 1)); show "$e run ${runs[$e]} exit"
+                  elif [ $rc -ne 0 ]; then failed[$e]=$((failed[$e] + 1))
+                  fi
+                done
+              done
+              echo "PROOF done kind=exit copy=${{ matrix.copy }} old_runs=${runs[old]} old_exit=${exits[old]} old_hang=${hangs[old]} old_failed=${failed[old]} new_runs=${runs[new]} new_exit=${exits[new]} new_hang=${hangs[new]} new_failed=${failed[new]}"
+              [ $((exits[new] + hangs[new])) -eq 0 ]
+              ;;
+            random)
+              bad=0
+              for i in $(seq 1 12); do
+                one new "FullyQualifiedName~ModeTests.Threading_AllSimulationCallsOnMainThread" 400
+                if [ $rc -ne 0 ] || [ -n "$exit_line" ]; then bad=$((bad + 1)); show "random round $i"; fi
+              done
+              echo "PROOF done kind=random copy=${{ matrix.copy }} rounds=12 bad=$bad"
+              [ $bad -eq 0 ]
+              ;;
+            rest)
+              one new 'FullyQualifiedName!~Horyzont.Game.Tests.Character.&FullyQualifiedName!~Horyzont.Game.Tests.Space.&FullyQualifiedName!~Horyzont.Game.Tests.Frames.&FullyQualifiedName!~Horyzont.Game.Tests.Ships.' 3000
+              show "rest"
+              grep -aE "^(Passed!|Failed!)|Total tests|Passed:|Failed:" test.log | tail -n 4 | sed 's/^/PROOF total: /'
+              echo "PROOF done kind=rest copy=${{ matrix.copy }} rc=$rc exit_line=${exit_line:-none}"
+              [ $rc -eq 0 ] && [ -z "$exit_line" ]
+              ;;
+          esac
