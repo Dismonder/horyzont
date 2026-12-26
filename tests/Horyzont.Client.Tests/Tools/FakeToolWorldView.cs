@@ -6,6 +6,7 @@ using Horyzont.Core.Ids;
 using Horyzont.Core.Operations;
 using Horyzont.Core.Simulation;
 using Horyzont.Core.World;
+using Horyzont.Core.World.Blocks;
 using Horyzont.Core.World.Constructs;
 using Horyzont.Core.World.Terrain;
 using Horyzont.Testing;
@@ -100,7 +101,7 @@ internal sealed class FakeToolWorldView : IToolWorldView
             return forced.Distance <= maxDistance;
         }
 
-        return ConstructRaycast.Raycast(State.Constructs, FrameRef.Of(planet), origin, direction, maxDistance, out hit);
+        return ConstructRaycast.Raycast(State.Constructs, BlockContentTable.Empty, FrameRef.Of(planet), origin, direction, maxDistance, out hit);
     }
 
     public bool TryGetConstruct(EntityId construct, [NotNullWhen(true)] out Construct? value) => State.Constructs.TryGet(construct, out value);
