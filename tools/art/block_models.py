@@ -148,20 +148,28 @@ def bake_layout(items):
 def bake_picks(items, atlas):
     """The surfaces of every chart that are baked, one per pass, each as unlike those before it as possible.
 
-    What stands next to one of them (lock, band, door leaf) does not stand next to the others. The bake keeps the lightest
-    texel of all passes, so that no surface carries the shadow of something that is only next to another one."""
-    charts = {}  # chart -> {instance: (object, door state, normal)}
-    for name, parts, *_ in bake_layout(items):
+    What stands next to one of them (lock, band, door leaf) does not stand next to the others. The mask keeps the most open
+    value of all passes, so that no surface carries the shadow or wear of something that is only next to another one. The
+    first pick is the one the maps are baked from: away from the floor and not facing up, so that no mud or dust travels."""
+    charts, clean = {}, {}  # chart -> {instance: (object, door state, normal)}, {instance: (not facing up, height)}
+    for name, parts, _x, _neighbours, floor in bake_layout(items):
         for part in parts:
             for face in part.f:
                 if face[4] != block_kit.HIDDEN:
                     a, b, c = (part.v[i] for i in face[:3])
                     n = (b - a).cross(c - a)
                     axis = max(range(3), key=lambda i: abs(n[i]))
-                    charts.setdefault(face[4], {}).setdefault(
-                        block_kit.instance(part, face), (name, name.split("_")[0], (axis, n[axis] > 0)))
+                    key = block_kit.instance(part, face)
+                    charts.setdefault(face[4], {}).setdefault(key, (name, name.split("_")[0], (axis, n[axis] > 0)))
+                    old = clean.setdefault(face[4], {}).get(key, (True, 9.0))
+                    clean[face[4]][key] = (old[0] and not (axis == 2 and n[2] > 0),
+                                           min(old[1], min(a[2], b[2], c[2]) if floor else 9.0))
     for chart, instances in charts.items():
-        picks = atlas.picks[chart] = [atlas.primary[chart]]
+        # A door part in the middle of a stack is surrounded as all parts are at their joints: then only those count.
+        middle = {key: v for key, v in instances.items() if v[0].endswith("_middle")}
+        if {v[1] for v in middle.values()} == {v[1] for v in instances.values()}:
+            instances = charts[chart] = middle
+        picks = atlas.picks[chart] = [max(instances, key=lambda key: (*clean[chart][key], key == atlas.primary[chart]))]
         while len(picks) < min(PASSES, len(instances)):
             used = [instances[key] for key in picks]
             picks.append(min((key for key in instances if key not in picks),
@@ -216,11 +224,14 @@ def bake(items, atlas, args):
                                  "blocks_orm": (1, 0.8, 0, 1)}[name]
         images[name] = image
 
+    raw, mask = (bpy.data.images.new(name, args.size, args.size, alpha=False, float_buffer=True, is_data=True)
+                 for name in ("mask_pass", "mask"))
+    raw.generated_color = (1, 1, 1, 1)
     bakes = {}
 
     def material_of(name):
         if name not in bakes:
-            bakes[name] = block_materials.Bake(name, args.sources, images["blocks_albedo"])
+            bakes[name] = block_materials.Bake(name, args.sources, mask, images["blocks_albedo"])
         return bakes[name].material
 
     # All primary faces go into one object so that the margin never runs over a neighbouring chart.
@@ -247,33 +258,39 @@ def bake(items, atlas, args):
     os.makedirs(args.out, exist_ok=True)
     mesh = bake_objects[0].data
 
-    def bake_one(image_name, pass_name, kind, samples, turn):
+    def use_layer(turn, samples):
         layer = mesh.uv_layers[UV_LAYERS[turn]]
         mesh.uv_layers.active = layer
         layer.active_render = True
-        for material in bakes.values():
-            material.use(pass_name, images[image_name])
         scene.cycles.samples = max(samples, 4)
-        bpy.ops.object.bake(type=kind, margin=16, use_clear=False)
-        print("BAKED", image_name, "pass", turn, flush=True)
 
-    merged = None
+    # Surfaces that share a chart have different neighbours: the mask is baked from several of them, the maps from one.
+    materials, probe = list(mesh.materials), block_materials.probe(raw)
+    for slot in range(len(materials)):
+        mesh.materials[slot] = probe
+    opened = None
     for turn in range(PASSES):
-        bake_one("blocks_albedo", "albedo", "EMIT", args.samples // 2, turn)
-        bake_one("blocks_orm", "orm", "EMIT", args.samples, turn)
-        albedo, orm = (read_pixels(images[name]) for name in ("blocks_albedo", "blocks_orm"))
-        if merged is None:
-            merged = albedo, orm
-            continue
-        # Take this pass where its surface is clearly less occluded; the ramp hides the step and ignores sample noise.
-        weight = numpy.clip((orm[..., 0:1] - merged[1][..., 0:1] - 0.04) / 0.12, 0.0, 1.0)
-        print("MERGED pass", turn, f"{float((weight > 0.5).mean()):.1%} of the texels lightened", flush=True)
-        merged = tuple(old + weight * (new - old) for old, new in zip(merged, (albedo, orm)))
-    for name, pixels, step in (("blocks_albedo", merged[0], 3), ("blocks_orm", merged[1], 4)):
-        images[name].pixels.foreach_set(pixels.ravel())
+        use_layer(turn, args.samples // 4)
+        bpy.ops.object.bake(type="EMIT", margin=16, use_clear=False)
+        pixels = read_pixels(raw)
+        if opened is None:
+            opened = pixels
+        print("BAKED mask pass", turn, f"{float((pixels[..., 0] > opened[..., 0] + 0.1).mean()):.1%} more open", flush=True)
+        opened = numpy.maximum(opened, pixels)
+    mask.pixels.foreach_set(opened.ravel())
+    mask.update()
+    for slot, material in enumerate(materials):
+        mesh.materials[slot] = material
+
+    for name, pass_name, kind, samples, step in (("blocks_albedo", "albedo", "EMIT", args.samples // 2, 3),
+                                                 ("blocks_orm", "orm", "EMIT", args.samples // 2, 4),
+                                                 ("blocks_normal", "normal", "NORMAL", 24, 2)):
+        use_layer(0, samples)
+        for material in bakes.values():
+            material.use(pass_name, images[name])
+        bpy.ops.object.bake(type=kind, margin=16, use_clear=False)
+        print("BAKED", name, flush=True)
         write_png(images[name], os.path.join(args.out, name + ".png"), step)
-    bake_one("blocks_normal", "normal", "NORMAL", 24, 0)
-    write_png(images["blocks_normal"], os.path.join(args.out, "blocks_normal.png"), 2)
 
 
 def write_png(image, path, step):

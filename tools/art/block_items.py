@@ -501,11 +501,12 @@ def plate(flat, z0, z1, chamfer, mat, key, bottom=None, top=None):
     """Octagonal slab; all eight sides share one chart. bottom / top: inner width of the visible ring, None for no cap."""
     part = sweep([(0, 0, z0), (0, 0, z1)], polygon_section(octagon(flat), chamfer, ["side"] * 8), mat, key, up=(0, 1, 0),
                  cap_chamfer=chamfer)
-    step = max(math.dist(*octagon(flat)[:2]) - 2 * chamfer, 0.001)
+    # one side plus the chamfer after it: shifting by the flat width alone clamped (smeared) the texels of the later sides
+    period = max(v for f in part.f if f[4].endswith(":side") for _, v in f[3]) / 8
     for i, (a, b, c, uv, chart, material, edge, priority) in enumerate(part.f):
         if chart.endswith(":side"):
-            shift = math.floor((sum(v for _, v in uv) / 3) / (step + 1e-6)) * step
-            uv = tuple((u, max(0.0, min(step, v - shift))) for u, v in uv)
+            shift = math.floor((sum(v for _, v in uv) / 3) / period) * period
+            uv = tuple((u, v - shift) for u, v in uv)
             part.f[i] = (a, b, c, uv, chart, material, edge, priority, f"side{shift:.3f}")
     part.f = [f for f in part.f if not f[4].endswith((":cap0", ":cap1"))]
     out = [part]

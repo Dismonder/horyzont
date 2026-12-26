@@ -1,8 +1,9 @@
 """High-detail bake materials of the block atlas: CC0 source textures plus procedural wear, dirt and grain.
 
 Each material exposes four sockets: colour, roughness, metallic and normal. `use(pass)` wires them to the material output for the
-albedo, the occlusion-roughness-metallic or the normal bake. Noise is sampled with a period of 1 m along Z, so stacked door parts
-meet without a seam.
+albedo, the occlusion-roughness-metallic or the normal bake. Noise is sampled with a period of 1 m along Z and along the grain,
+so stacked door parts meet without a seam. Whatever depends on what stands next to a face (occlusion, edge wear) is read from
+one mask that is baked beforehand, see `probe`.
 """
 
 import math
@@ -11,6 +12,7 @@ import os
 import bpy
 
 TAU = math.tau
+OCCLUSION = {0.22: 48, 0.05: 24}  # distance: samples; R and G of the mask, B is how far a point is from an edge
 
 
 def lin(hex_colour):
@@ -23,9 +25,9 @@ def lin(hex_colour):
 
 
 class Graph:
-    def __init__(self, material, sources):
+    def __init__(self, material, sources=None, mask=None):
         material.use_nodes = True
-        self.material, self.sources = material, sources
+        self.material, self.sources, self.mask = material, sources, mask
         self.tree = material.node_tree
         self.tree.nodes.clear()
 
@@ -124,7 +126,9 @@ class Graph:
 
     def noise_uv(self, scale_u, scale_v, detail=3.0):
         u, v = self.split(self.uv())[:2]
-        vector = self.combine(self.mul(u, scale_u), self.mul(v, scale_v), 0.0)
+        angle, circle = self.mul(u, TAU), scale_u / TAU  # a circle along U: the grain runs on into the next door part
+        vector = self.combine(self.mul(self.math("COSINE", angle), circle), self.mul(v, scale_v),
+                              self.mul(self.math("SINE", angle), circle))
         return self.node("ShaderNodeTexNoise", {"Vector": vector, "Scale": 1.0, "Detail": detail}).outputs[0]
 
     def image(self, name, size, non_colour=False, offset=(0.0, 0.0)):
@@ -144,15 +148,16 @@ class Graph:
             self.put(node.inputs["Normal"], normal)
         return node.outputs[0]
 
-    def occlusion(self, distance, samples):
-        node = self.node("ShaderNodeAmbientOcclusion", {"Distance": distance}, samples=samples)
-        return node.outputs["AO"]
+    def masked(self):
+        uv = self.node("ShaderNodeUVMap", uv_map="atlas").outputs[0]
+        return self.split(self.node("ShaderNodeTexImage", {0: uv}, image=self.mask, interpolation="Closest").outputs[0])
 
-    def convexity(self, radius):
+    def occlusion(self, distance):
+        return self.masked()[list(OCCLUSION).index(distance)]
+
+    def convexity(self):
         """0 on flat ground, towards 1 next to a convex edge."""
-        bevel = self.node("ShaderNodeBevel", {"Radius": radius}, samples=8)
-        true_normal = self.node("ShaderNodeNewGeometry").outputs["True Normal"]
-        return self.clamp(self.mul(self.sub(1.0, self.vec("DOT_PRODUCT", bevel.outputs[0], true_normal)), 7.0))
+        return self.sub(1.0, self.masked()[2])
 
 
 def finish(g, colour, rough, metal, normal, *, wear_colour=None, wear_rough=0.45, wear_metal=None, wear=0.8, dirt=0.8, dust=0.5,
@@ -164,7 +169,7 @@ def finish(g, colour, rough, metal, normal, *, wear_colour=None, wear_rough=0.45
     rough = g.add(rough, g.mul(g.sub(g.noise(7.0, 3.0, seed=3.0), 0.5), 0.22))
 
     if wear_colour is not None:
-        edge = g.math("MAXIMUM", g.mul(g.attr("edge"), 0.55), g.convexity(0.014))
+        edge = g.math("MAXIMUM", g.mul(g.attr("edge"), 0.55), g.convexity())
         broken = g.add(edge, g.mul(g.sub(g.noise(28.0, 5.0, seed=11.0), 0.5), 2.2))
         amount = g.mul(g.step(broken, 0.35, 0.75), wear, g.step(g.noise(5.0, 2.0, seed=13.0), 0.3, 0.62, 0.15, 1.0))
         colour = g.mix(amount, colour, wear_colour)
@@ -172,7 +177,7 @@ def finish(g, colour, rough, metal, normal, *, wear_colour=None, wear_rough=0.45
         if wear_metal is not None:
             metal = g.fmix(amount, metal, wear_metal)
 
-    cavity = g.sub(1.0, g.occlusion(0.05, 24))
+    cavity = g.sub(1.0, g.occlusion(0.05))
     grime = g.mul(g.step(cavity, 0.12, 0.75), g.step(g.noise(14.0, 5.0, seed=17.0), 0.2, 0.75, 0.35, 1.0), dirt)
     floor = g.mul(g.attr("grime"), g.step(g.split(g.position())[2], -0.34, -0.5),
                   g.step(g.noise(16.0, 6.0, rough=0.7, seed=19.0), 0.35, 0.7), 0.8 * dirt)
@@ -250,7 +255,7 @@ def iron(g):
     colour = g.mix(g.step(mottled, 0.3, 0.7), (0.030, 0.029, 0.028, 1.0), (0.085, 0.080, 0.074, 1.0))
     rough = g.step(g.image("Metal046A_rough", (0.6, 0.6), non_colour=True), 0.15, 0.7, 0.42, 0.66)
     metal = 0.92
-    hollow = g.sub(1.0, g.occlusion(0.03, 16))
+    hollow = g.sub(1.0, g.occlusion(0.05))
     patches = g.step(g.add(g.noise(11.0, 7.0, rough=0.72, seed=37.0), g.mul(hollow, 0.28)), 0.58, 0.72)
     colour, rough, metal = rust_mix(g, colour, rough, metal, patches)
     normal = g.normal_map("Metal046A_normal", (0.6, 0.6), 0.6)
@@ -280,7 +285,7 @@ def paint(g, hex_colour, chips=1.0):
     metal = 0.0
 
     # Chips down to steel: along the edges and where the source texture is chipped, gated by broad noise.
-    edge = g.math("MAXIMUM", g.mul(g.attr("edge"), 0.6), g.convexity(0.012))
+    edge = g.math("MAXIMUM", g.mul(g.attr("edge"), 0.6), g.convexity())
     edge = g.add(edge, g.mul(g.sub(g.noise(34.0, 6.0, rough=0.7, seed=53.0), 0.5), 2.6))
     at_edge = g.mul(g.step(edge, 0.5, 0.68), g.step(g.noise(5.5, 2.0, seed=57.0), 0.36, 0.6, 0.0, 1.0))
     spots = g.mul(g.step(g.grey(source), 0.34, 0.2), g.step(g.noise(3.5, 2.0, seed=59.0), 0.52, 0.66))
@@ -387,7 +392,7 @@ MATERIALS = {
     "dark": dark,
     "wood": lambda g: wood(g, "Wood049", lin("#dcc4a4"), rough=(0.56, 0.8), silver=0.55),
     "wood_end": wood_end,
-    "wood_dark": lambda g: wood(g, "Wood062", lin("#c2a68c"), rough=(0.55, 0.76), knots=False, worn=1.8, silver=0.4),
+    "wood_dark": lambda g: wood(g, "Wood062", lin("#c2a68c"), size_u=1.0, rough=(0.55, 0.76), knots=False, worn=1.8, silver=0.4),
     "wood_bed": lambda g: wood(g, "Wood049", lin("#c29874"), rough=(0.4, 0.64), worn=1.5, dirt=0.6, silver=0.2),
     "wood_door": lambda g: wood(g, "Wood049", lin("#d2b291"), size_u=1.0, rough=(0.54, 0.8), dirt=0.85, silver=0.55),
     "wood_frame": lambda g: wood(g, "Wood062", lin("#dcc2a4"), size_u=1.0, rough=(0.6, 0.84), knots=False, silver=0.45),
@@ -410,16 +415,31 @@ MATERIALS = {
 }
 
 
+def probe(target):
+    """The material of the mask passes: what surrounds a point, baked into R, G and B of `target`; 1 is nothing."""
+    material = bpy.data.materials.new("bake_mask")
+    g = Graph(material)
+    values = [g.node("ShaderNodeAmbientOcclusion", {"Distance": d}, samples=s).outputs["AO"] for d, s in OCCLUSION.items()]
+    bevel = g.node("ShaderNodeBevel", {"Radius": 0.014}, samples=8)
+    true_normal = g.node("ShaderNodeNewGeometry").outputs["True Normal"]
+    edge = g.clamp(g.mul(g.sub(1.0, g.vec("DOT_PRODUCT", bevel.outputs[0], true_normal)), 7.0))
+    packed = g.node("ShaderNodeCombineColor", dict(enumerate(values + [g.sub(1.0, edge)]))).outputs[0]
+    emission = g.node("ShaderNodeEmission", {0: packed})
+    g.put(g.node("ShaderNodeOutputMaterial").inputs[0], emission.outputs[0])
+    g.tree.nodes.active = g.node("ShaderNodeTexImage", image=target)
+    return material
+
+
 class Bake:
     """One bake material and the switch between the three passes."""
 
-    def __init__(self, name, sources, target):
+    def __init__(self, name, sources, mask, target):
         self.material = bpy.data.materials.new("bake_" + name)
-        g = self.graph = Graph(self.material, sources)
+        g = self.graph = Graph(self.material, sources, mask)
         colour, rough, metal, normal = MATERIALS[name](g)
         output = g.node("ShaderNodeOutputMaterial")
         albedo = g.node("ShaderNodeEmission", {0: colour})
-        occlusion = g.step(g.occlusion(0.22, 48), 0.0, 1.0, 0.12, 1.0)
+        occlusion = g.step(g.occlusion(0.22), 0.0, 1.0, 0.12, 1.0)
         packed = g.node("ShaderNodeCombineColor", {0: occlusion, 1: rough, 2: metal}).outputs[0]
         orm = g.node("ShaderNodeEmission", {0: packed})
         surface = g.node("ShaderNodeBsdfPrincipled", {"Normal": normal})

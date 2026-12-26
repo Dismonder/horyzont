@@ -549,6 +549,7 @@ class Atlas:
                         e[0], e[1], e[2], e[3] = min(e[0], u), min(e[1], v), max(e[2], u), max(e[3], v)
                     self.primary.setdefault(chart, instance(part, face))
                     prio[chart] = max(prio.get(chart, 0.0), priority)
+        self._align(groups)
         self.metres = {}
         for chart, owner in self.primary.items():
             e = self.extent[owner[0], chart]
@@ -569,6 +570,37 @@ class Atlas:
         self.density, self.prio, self.rects = lo, prio, best
         self.used = sum(r[2] * r[3] for r in best.values()) / (size * size)
         self.picks = {chart: [key] for chart, key in self.primary.items()}  # chart -> the instance baked in each pass
+
+    def _align(self, groups):
+        """Mirrors the chart UVs of a surface where that lays its corners on the primary's: the chamfer at one end of a shared
+        face must not take the texels of the flush end of another."""
+        surfaces = {}  # (chart, instance) -> (part, indexes of its faces)
+        for parts in groups:
+            for part in parts:
+                for i, face in enumerate(part.f):
+                    if face[4] != HIDDEN:
+                        surfaces.setdefault((face[4], instance(part, face)), (part, set()))[1].add(i)
+
+        def corners(chart, key, flip):
+            part, indexes = surfaces[chart, key]
+            e = self.extent[id(part), chart]
+            return {tuple(round(abs(flip[axis] - (uv[axis] - e[axis]) / max(e[axis + 2] - e[axis], 1e-9)), 3) for axis in (0, 1))
+                    for i in indexes for uv in part.f[i][3]}
+
+        def apart(a, b):
+            return sum(min(math.dist(p, q) for q in b) for p in a) + sum(min(math.dist(p, q) for q in a) for p in b)
+
+        for (chart, key), (part, indexes) in surfaces.items():
+            if key == self.primary[chart]:
+                continue
+            shape = corners(chart, self.primary[chart], (0, 0))
+            flip = min(((0, 0), (1, 0), (0, 1), (1, 1)), key=lambda f: round(apart(shape, corners(chart, key, f)), 3))
+            if any(flip):
+                e = self.extent[id(part), chart]
+                for i in indexes:
+                    a, b, c, uv, *rest = part.f[i]
+                    uv = tuple(tuple(e[x] + e[x + 2] - value[x] if flip[x] else value[x] for x in (0, 1)) for value in uv)
+                    part.f[i] = (a, b, c, uv, *rest)
 
     def is_primary(self, part, face, turn=0):
         picks = self.picks[face[4]]
