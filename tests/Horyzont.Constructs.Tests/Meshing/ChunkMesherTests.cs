@@ -302,6 +302,108 @@ public sealed class ChunkMesherTests
 
         return input;
     }
+
+    [Fact]
+    public void OpenDoor_NoCollision_DrawsOpenPanel()
+    {
+        var table = FunctionalMeshContent.Door();
+
+        var data = FunctionalMeshContent.Mesh(table, Input((5, 5, 5, FunctionalMeshContent.PackedFunctional(1))));
+
+        // An open door lets the player through: nothing to collide with, no full cube, a thin panel as a prefab shape inside the cell.
+        Assert.Equal(0, data.CollisionFaces.Length);
+        Assert.True(data.Cubes.IsEmpty);
+        Assert.False(data.Shapes.IsEmpty);
+        foreach (var p in data.Shapes.Positions)
+        {
+            Assert.InRange(p.X, 5f, 6f);
+            Assert.InRange(p.Y, 5f, 6f);
+            Assert.InRange(p.Z, 5f, 6f);
+        }
+    }
+
+    [Fact]
+    public void OpenDoor_DrawnPanelIsTheBoxTheAimRayHits_InEveryOrientation()
+    {
+        var table = FunctionalMeshContent.Door();
+        var cell = new Vector3(5, 5, 5);
+        for (byte orientation = 0; orientation < BlockState.OrientationCount; orientation++)
+        {
+            var packed = BlockState.Create(FunctionalMeshContent.Functional, orientation, 0, 1).Packed;
+
+            var data = FunctionalMeshContent.Mesh(table, Input((5, 5, 5, packed)));
+
+            var min = new Vector3(float.MaxValue);
+            var max = new Vector3(float.MinValue);
+            foreach (var p in data.Shapes.Positions)
+            {
+                min = Vector3.Min(min, p);
+                max = Vector3.Max(max, p);
+            }
+
+            DoorPanel.Bounds(orientation, out var panelMin, out var panelMax);
+            Assert.True(
+                Vector3.Distance(cell + panelMin, min) < 1e-4f && Vector3.Distance(cell + panelMax, max) < 1e-4f,
+                $"orientation {orientation}: mesh {min} {max}, panel {panelMin} {panelMax}");
+        }
+    }
+
+    [Fact]
+    public void ClosedDoor_Collides()
+    {
+        var table = FunctionalMeshContent.Door();
+
+        var closed = FunctionalMeshContent.Mesh(table, Input((5, 5, 5, FunctionalMeshContent.PackedFunctional(0))));
+        var open = FunctionalMeshContent.Mesh(table, Input((5, 5, 5, FunctionalMeshContent.PackedFunctional(1))));
+
+        // A closed door is a cube like any other; the same cell opened is not (the contrast keeps this test from passing on a mesher that ignores the state).
+        Assert.Equal(36, closed.CollisionFaces.Length);
+        Assert.Equal(6, Quads(closed));
+        Assert.True(closed.Shapes.IsEmpty);
+        Assert.Equal(0, open.CollisionFaces.Length);
+    }
+
+    [Fact]
+    public void LitLamp_ListedInLightCells()
+    {
+        var table = FunctionalMeshContent.Lamp();
+
+        var data = FunctionalMeshContent.Mesh(table, Input((5, 5, 5, FunctionalMeshContent.PackedFunctional(1)), (6, 5, 5, FunctionalMeshContent.PackedFunctional(0))));
+
+        Assert.Equal([new CellPos(5, 5, 5)], data.LightCells.ToArray());
+        Assert.False(data.Cubes.IsEmpty);
+        Assert.True(data.CollisionFaces.Length > 0);
+    }
+
+    [Fact]
+    public void LitLamp_OnlyItsOwnFacesGlow_AndItDoesNotMergeWithAnUnlitLamp()
+    {
+        var table = FunctionalMeshContent.Lamp();
+
+        var data = FunctionalMeshContent.Mesh(table, Input((5, 5, 5, FunctionalMeshContent.PackedFunctional(1)), (6, 5, 5, FunctionalMeshContent.PackedFunctional(0))));
+
+        // Two lamps side by side: five faces each (the shared one is hidden), none merged across the two states.
+        var positions = data.Cubes.Positions.ToArray();
+        var uv2 = data.Cubes.Uv2.ToArray();
+        Assert.Equal(10, Quads(data));
+        for (var quad = 0; quad < 10; quad++)
+        {
+            var centerX = (positions[quad * 4].X + positions[(quad * 4) + 2].X) / 2f;
+            Assert.All(uv2.Skip(quad * 4).Take(4), uv => Assert.Equal(centerX < 6f ? 1f : 0f, uv.Y));
+        }
+    }
+
+    [Fact]
+    public void UnlitLamp_NotListed()
+    {
+        var table = FunctionalMeshContent.Lamp();
+
+        var data = FunctionalMeshContent.Mesh(table, Input((5, 5, 5, FunctionalMeshContent.PackedFunctional(0)), (9, 9, 9, FunctionalMeshContent.PackedFunctional(1))));
+
+        // Only the lit lamp is listed; the unlit one alone lists nothing.
+        Assert.Equal([new CellPos(9, 9, 9)], data.LightCells.ToArray());
+        Assert.Empty(FunctionalMeshContent.Mesh(table, Input((5, 5, 5, FunctionalMeshContent.PackedFunctional(0)))).LightCells.ToArray());
+    }
 }
 
 internal static class BuiltInShapes

@@ -1,10 +1,14 @@
 using System.Numerics;
 
 using Horyzont.Core.Ids;
+using Horyzont.Core.World.Blocks;
 
 namespace Horyzont.Core.World.Constructs;
 
-/// <summary>Ray against constructs of one frame (Amanatides–Woo in each construct's space). Does not allocate.</summary>
+/// <summary>
+/// Ray against constructs of one frame (Amanatides–Woo in each construct's space). Does not allocate. An occupied cell stops the ray,
+/// except an open door (<see cref="DoorPanel"/>), which stops it only where the ray meets its panel (K6-30).
+/// </summary>
 public static class ConstructRaycast
 {
     /// <summary>
@@ -12,6 +16,7 @@ public static class ConstructRaycast
     /// other constructs of that frame.
     /// </summary>
     /// <param name="store">Constructs.</param>
+    /// <param name="content">Block definitions: which blocks are doors.</param>
     /// <param name="frame">Frame of the ray.</param>
     /// <param name="origin">Ray origin in <paramref name="frame"/>.</param>
     /// <param name="direction">Normalized ray direction in <paramref name="frame"/>.</param>
@@ -19,8 +24,19 @@ public static class ConstructRaycast
     /// <param name="hit">The nearest hit; ties go to the lower construct id.</param>
     /// <returns>True when a cell was hit.</returns>
     public static bool Raycast(
-        ConstructStore store, FrameRef frame, Vector3 origin, Vector3 direction, float maxDistance, out ConstructHit hit)
+        ConstructStore store, BlockContentTable content, FrameRef frame, Vector3 origin, Vector3 direction, float maxDistance,
+        out ConstructHit hit) =>
+        Raycast(store, content, frame, origin, direction, maxDistance, null, default, out hit);
+
+    /// <summary>
+    /// The same ray with one cell that stops it as a whole cell even when it holds an open door: the block a line of sight is checked
+    /// against, whose centre the panel does not cover.
+    /// </summary>
+    internal static bool Raycast(
+        ConstructStore store, BlockContentTable content, FrameRef frame, Vector3 origin, Vector3 direction, float maxDistance,
+        EntityId? solidConstruct, CellPos solidCell, out ConstructHit hit)
     {
+        ArgumentNullException.ThrowIfNull(content);
         hit = default;
         var found = false;
         var best = maxDistance;
@@ -35,7 +51,8 @@ public static class ConstructRaycast
             }
 
             // Frame changes are rigid, so distances along the ray stay the same in the construct's parent space.
-            if (RaycastOne(construct, o, d, best, out var cell, out var face, out var distance)
+            CellPos? solid = construct.Id == solidConstruct ? solidCell : null;
+            if (RaycastOne(construct, content, solid, o, d, best, out var cell, out var face, out var distance)
                 && (!found || distance < best))
             {
                 found = true;
@@ -75,8 +92,9 @@ public static class ConstructRaycast
     }
 
     /// <summary>Ray against one construct, in the parent frame of the construct.</summary>
-    internal static bool RaycastOne(
-        Construct construct, Vector3 origin, Vector3 direction, float maxDistance, out CellPos cell, out Face face, out float distance)
+    private static bool RaycastOne(
+        Construct construct, BlockContentTable content, CellPos? solidCell, Vector3 origin, Vector3 direction, float maxDistance,
+        out CellPos cell, out Face face, out float distance)
     {
         cell = default;
         face = default;
@@ -148,12 +166,20 @@ public static class ConstructRaycast
             }
 
             var candidate = new CellPos(x, y, z);
-            if (!construct.GetBlock(candidate).IsEmpty)
+            var block = construct.GetBlock(candidate);
+            if (!block.IsEmpty)
             {
-                cell = candidate;
-                face = currentFace;
-                distance = t;
-                return true;
+                // The face stays the one the ray entered the cell through, also on a panel: a block placed against (cell, face)
+                // then lands where the ray came from, never beside the door on a side the ray did not pass.
+                var stop = t;
+                if (candidate == solidCell || !DoorPanel.IsOpen(content, block)
+                    || TryHitPanel(o - new Vector3(x, y, z), d, block.Orientation, limit, out stop))
+                {
+                    cell = candidate;
+                    face = currentFace;
+                    distance = stop;
+                    return true;
+                }
             }
 
             if (tMaxX <= tMaxY && tMaxX <= tMaxZ)
@@ -183,6 +209,19 @@ public static class ConstructRaycast
                 return false;
             }
         }
+    }
+
+    // The ray is relative to the corner of the cell. One that starts inside the panel sees through it: a mesh is not drawn from inside.
+    private static bool TryHitPanel(Vector3 o, Vector3 d, byte orientation, float limit, out float distance)
+    {
+        DoorPanel.Bounds(orientation, out var min, out var max);
+        float tEnter = 0, tExit = limit;
+        var enterAxis = -1;
+        var crossed = Slab(o.X, d.X, min.X, max.X, 0, ref tEnter, ref tExit, ref enterAxis)
+            && Slab(o.Y, d.Y, min.Y, max.Y, 1, ref tEnter, ref tExit, ref enterAxis)
+            && Slab(o.Z, d.Z, min.Z, max.Z, 2, ref tEnter, ref tExit, ref enterAxis);
+        distance = tEnter;
+        return crossed && enterAxis >= 0;
     }
 
     private static bool Slab(float o, float d, float min, float max, int axis, ref float tEnter, ref float tExit, ref int enterAxis)

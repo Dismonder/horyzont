@@ -1,6 +1,7 @@
 using Godot;
 
 using Horyzont.Core.Ids;
+using Horyzont.Core.World.Blocks;
 using Horyzont.Core.World.Constructs;
 using Horyzont.Game.Constructs;
 using Horyzont.Game.Physics;
@@ -397,7 +398,7 @@ public sealed class ConstructWorldTests : EngineTestBase
             var target = centre + new System.Numerics.Vector3(
                 (float)((random.NextDouble() * 60) - 30), (float)((random.NextDouble() * 60) - 30), (float)((random.NextDouble() * 60) - 30));
             var ray = System.Numerics.Vector3.Normalize(target - origin);
-            var coreHit = ConstructRaycast.Raycast(state.Constructs, ConstructTestWorld.Planet, origin, ray, 300f, out var core);
+            var coreHit = ConstructRaycast.Raycast(state.Constructs, BlockContentTable.Empty, ConstructTestWorld.Planet, origin, ray, 300f, out var core);
 
             var query = PhysicsRayQueryParameters3D.Create(
                 ConstructNode.ToGodot(origin), ConstructNode.ToGodot(origin + (ray * 300f)), CollisionLayers.ConstructsMask);
