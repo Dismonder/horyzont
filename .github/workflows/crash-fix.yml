@@ -1,0 +1,71 @@
+name: crash-fix
+on:
+  push:
+    branches: [ci-check/crash-fix]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  repeat:
+    name: load=${{ matrix.load }} ${{ matrix.copy }}
+    strategy:
+      fail-fast: false
+      matrix:
+        load: ["0", "3"]
+        copy: [a, b, c]
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      # Engine run of branch build/godot-4.8 whose artifacts are under test.
+      ENGINE_RUN: "51917774754"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Engine and game
+        run: |
+          gh run download "$ENGINE_RUN" --repo "$GITHUB_REPOSITORY" -n engine-windows-editor -D engine-ci/editor
+          gh run download "$ENGINE_RUN" --repo "$GITHUB_REPOSITORY" -n engine-nupkgs -D engine-ci/nupkgs
+          python tools/engine/build.py activate --from engine-ci/nupkgs
+          dotnet build game/Horyzont.Game.csproj -nologo -v:q
+          bash tools/ci/godot_import.sh "$PWD/engine-ci/editor/godot.windows.editor.double.x86_64.mono.console.exe" game > import.log 2>&1 || { tail -n 30 import.log; exit 1; }
+      - name: Reload in the frame of an edit, then the repeated test
+        env:
+          GODOT_BIN: ${{ github.workspace }}/engine-ci/editor/godot.windows.editor.double.x86_64.mono.console.exe
+          LOAD: ${{ matrix.load }}
+        run: |
+          set +e
+          run() {
+            touch stamp
+            timeout 150 dotnet test game/Horyzont.Game.csproj --no-build --settings game/.runsettings --filter "FullyQualifiedName~$1" -- RunConfiguration.TreatNoTestsAsError=true > test.log 2>&1
+            rc=$?
+            echo "DIAG $2 exit=$rc $(grep -o 'ends with exit code: .*' test.log)"
+            if [ $rc -ne 0 ]; then
+              tail -n 8 test.log | sed 's/^/DIAG test: /'
+              find "$APPDATA/Godot" -name "*.log" -newer stamp | while read -r f; do
+                grep -E "DIAG|FATAL|ERROR|Assert|crash" "$f" | tail -n 40 | sed 's/^/DIAG log: /'
+              done
+            fi
+            return $rc
+          }
+          run TerrainEditTests.ReloadFromStream_InTheFrameOfAnEdit "repro"
+          for i in $(seq 1 "$LOAD"); do python -c "
+          import time
+          end = time.time() + 1500
+          while time.time() < end: pass" & done
+          crashes=0
+          for i in $(seq 1 10); do
+            run ModeTests.Threading_AllSimulationCallsOnMainThread "round $i" || { crashes=1; break; }
+          done
+          echo "DIAG done rounds=$i crashes=$crashes"
+          exit 0

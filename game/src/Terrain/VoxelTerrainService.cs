@@ -447,6 +447,7 @@ public sealed class VoxelTerrainService : ITerrainService, IDisposable
             _blocks.Record(key, versions[i].Version, _codec.Encode(_copy));
         }
 
+        GD.Print($"DIAG edit frame={Godot.Engine.GetProcessFrames()}");
         EditApplied?.Invoke(versions);
     }
 

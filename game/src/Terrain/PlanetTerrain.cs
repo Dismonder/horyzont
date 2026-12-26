@@ -51,6 +51,7 @@ public sealed partial class PlanetTerrain : Node3D
     {
         var terrain = Terrain;
         var stream = Stream;
+        GD.Print($"DIAG reload frame={Godot.Engine.GetProcessFrames()}");
         terrain.Stream = null;
         terrain.Stream = stream;
     }
