@@ -13,6 +13,10 @@ config/features=PackedStringArray("4.8", "C#", "Double Precision", "Forward Plus
 
 project/assembly_name="Horyzont.Game"
 
+[editor]
+
+import/use_multiple_threads=false
+
 [internationalization]
 
 locale/fallback="en"
