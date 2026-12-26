@@ -52,7 +52,7 @@ public sealed partial class ToolNode : Node, IClientSessionListener
     private IToolWorldView? _view;
     private ShipModeSwitch? _ship;
     private BlockInteraction? _interaction;
-    private readonly Dictionary<uint, (Intent Intent, bool YieldAtRisk)> _sent = [];
+    private readonly Dictionary<uint, Intent> _sent = [];
     private ToolKind? _hotbarTool;
     private long _tick;
     private int _accepted;
@@ -64,8 +64,8 @@ public sealed partial class ToolNode : Node, IClientSessionListener
     /// <summary>Raised on the main thread when the server accepted a dig (the terrain tool in removal mode); the inventory warns when the yield did not fit.</summary>
     public event Action? DigAccepted;
 
-    /// <summary>Raised on the main thread when an accepted hit harvested a prop whose yield did not fit the inventory (K6-31 D11).</summary>
-    public event Action? HarvestYieldLost;
+    /// <summary>Raised on the main thread when the server refused to harvest a prop because its yield does not fit (K6-31 D11).</summary>
+    public event Action? HarvestRefused;
 
     /// <summary>Gets or sets the inventory whose selected hotbar slot decides the tool and whose open screen blocks the input; null without one.</summary>
     public InventoryNode? Inventory { get; set; }
@@ -238,7 +238,7 @@ public sealed partial class ToolNode : Node, IClientSessionListener
         _sent.Clear();
         _hotbarTool = null;
         Controller = new ToolController(
-            _rules, _view, new RecordingSender(new SessionIntentSender(_client!.Session), _sent, YieldAtRisk), Pending, Blocks, Materials,
+            _rules, _view, new RecordingSender(new SessionIntentSender(_client!.Session), _sent), Pending, Blocks, Materials,
             _loggers!.CreateLogger<ToolController>());
         Controller.Props = Inventory is { } held && PropStates is { } propStates && PropSource is { } propSource && PropContent is { Props.Count: > 0 } propContent
             ? new PropInteraction(new PropPicker(propSource, propStates), propStates, propContent, new HotbarHeldTool(held.Inventory, held.Selection), _rules)
@@ -262,22 +262,20 @@ public sealed partial class ToolNode : Node, IClientSessionListener
             observer.NoteReply(reply);
         }
 
-        var known = _sent.Remove(reply.ClientSeq, out var sent);
+        var known = _sent.Remove(reply.ClientSeq, out var intent);
         if (Pending is null || !Pending.OnReply(reply, out var outcome))
         {
             return;
         }
 
-        if (known && outcome == PendingIntentOutcome.Accepted)
+        if (known && outcome == PendingIntentOutcome.Accepted && intent is TerrainToolIntent { Mode: TerrainEditMode.Remove })
         {
-            if (sent.Intent is TerrainToolIntent { Mode: TerrainEditMode.Remove })
-            {
-                DigAccepted?.Invoke();
-            }
-            else if (sent.YieldAtRisk && reply.AppliedOpId != OpId.None) // without an operation the hit only wore the prop down
-            {
-                HarvestYieldLost?.Invoke();
-            }
+            DigAccepted?.Invoke();
+        }
+
+        if (known && intent is PropHitIntent hit && Props?.OnReply(hit, reply.Reason) == true)
+        {
+            HarvestRefused?.Invoke();
         }
 
         LastReply = reply;
@@ -379,14 +377,8 @@ public sealed partial class ToolNode : Node, IClientSessionListener
         }
     }
 
-    // Judged when the hit leaves: at the reply the inventory may already hold the harvest.
-    // shortcut: two harvests in flight at once are judged against the same inventory; an exact answer needs the server to report the loss (protocol).
-    private bool YieldAtRisk(Intent intent) =>
-        intent is PropHitIntent && Inventory is { } held && Controller?.Props?.AimedYield is { } yield && !held.Inventory.HasRoomFor(yield);
-
     /// <summary>Remembers each intent by its sequence number, to know what a reply answers.</summary>
-    private sealed class RecordingSender(IIntentSender inner, Dictionary<uint, (Intent Intent, bool YieldAtRisk)> sent, Func<Intent, bool> yieldAtRisk)
-        : IIntentSender
+    private sealed class RecordingSender(IIntentSender inner, Dictionary<uint, Intent> sent) : IIntentSender
     {
         private const int MaxRemembered = 64;
 
@@ -400,7 +392,7 @@ public sealed partial class ToolNode : Node, IClientSessionListener
                 sent.Clear(); // replies that never came; the HUD loses at most one warning
             }
 
-            sent[seq] = (intent, yieldAtRisk(intent));
+            sent[seq] = intent;
             return seq;
         }
     }

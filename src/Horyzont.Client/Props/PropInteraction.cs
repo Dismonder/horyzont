@@ -29,6 +29,7 @@ public sealed class PropInteraction(PropPicker picker, IPropStateView states, Su
     private PropDef? _def;
     private PlanetId _progressPlanet;
     private long _lastHitTick;
+    private PropId? _noRoom;
 
     /// <summary>Gets the hint for the prop under the crosshair at the latest <see cref="Observe"/>, or null.</summary>
     public PropPrompt? Prompt { get; private set; }
@@ -44,9 +45,6 @@ public sealed class PropInteraction(PropPicker picker, IPropStateView states, Su
 
     /// <summary>Gets a value indicating whether the tool in hand is strong enough for the aimed prop.</summary>
     public bool CanHit => Prompt is { Kind: not PropPromptKind.ToolTierTooLow };
-
-    /// <summary>Gets what the aimed prop gives when harvested; null when no prop is aimed at.</summary>
-    public IReadOnlyList<PropYield>? AimedYield => _def?.Yield;
 
     /// <summary>Looks at the crosshair; call once per tick before the press is handled.</summary>
     /// <param name="aim">The aim.</param>
@@ -102,9 +100,42 @@ public sealed class PropInteraction(PropPicker picker, IPropStateView states, Su
         var damage = Math.Max(1, 1 + (_held.ToolTier - def.ToolTier));
         var total = (def.HitPoints + damage - 1) / damage;
         var hits = Progress is { } current && current.Prop == _pick.Prop.Id ? current.Hits + 1 : 1;
-        Progress = new PropProgress(_pick.Prop.Id, Math.Min(hits, total), total);
+        // A prop whose harvest was refused stays one hit short: the count must not claim the harvest.
+        var last = _noRoom == _pick.Prop.Id ? total - 1 : total;
+        Progress = last > 0 ? new PropProgress(_pick.Prop.Id, Math.Min(hits, last), total) : null;
         _progressPlanet = _pick.Planet;
         _lastHitTick = clientTick;
+    }
+
+    /// <summary>Takes the reply of the server to a hit: a harvest refused for lack of room leaves the count one hit short (K6-31 D11).</summary>
+    /// <param name="hit">The hit the reply answers.</param>
+    /// <param name="reason">The reason of the reply.</param>
+    /// <returns>Whether the server refused the harvest because the yield does not fit the inventory.</returns>
+    public bool OnReply(PropHitIntent hit, RejectReason reason)
+    {
+        ArgumentNullException.ThrowIfNull(hit);
+        if (reason == RejectReason.InventoryFull)
+        {
+            _noRoom = hit.Prop;
+            if (Progress is { } progress && progress.Prop == hit.Prop)
+            {
+                Progress = progress.Total > 1 ? progress with { Hits = progress.Total - 1 } : null;
+            }
+
+            return true;
+        }
+
+        if (reason == RejectReason.None && _noRoom == hit.Prop)
+        {
+            // Accepted again while the prop stands: the server forgot the wear (30 s without a wearing hit), so this was a first hit.
+            _noRoom = null;
+            if (Progress is { } progress && progress.Prop == hit.Prop)
+            {
+                Progress = progress with { Hits = 1 };
+            }
+        }
+
+        return false;
     }
 
     private static PropPromptKind KindOf(PropKindV1 kind) => kind switch

@@ -220,6 +220,86 @@ public sealed class PropInteractionTests
         Assert.Equal(0, rig.Tracker.Count);
     }
 
+    [Fact]
+    public void RefusedHarvest_CountStaysOneHitShort_AndHoldingKeepsThePace()
+    {
+        var rig = new PropRig();
+        rig.Held.ToolTier = 1;
+        var tree = rig.Add(PropKindV1.Pine, 3f);
+        var aim = rig.AimAt(tree, 1.2f);
+        rig.Controller.Update(Input(pressed: true), aim, 0);
+        rig.Controller.Update(Input(held: true), aim, 20);
+        rig.Controller.Update(Input(held: true), aim, 40);
+        var hits = rig.Sender.Intents.Cast<PropHitIntent>().ToArray();
+        Assert.Equal(3, hits.Length);
+
+        // The two wearing hits are accepted; the server refuses the last one: the backpack is full.
+        Assert.False(rig.Interaction.OnReply(hits[0], RejectReason.None));
+        Assert.False(rig.Interaction.OnReply(hits[1], RejectReason.None));
+        Assert.True(rig.Interaction.OnReply(hits[2], RejectReason.InventoryFull));
+        Assert.Equal(new PropProgress(tree.Id, 2, 3), rig.Interaction.Progress);
+
+        // Holding on: hits at the same pace, no dig, and the count never claims the harvest.
+        for (var tick = 41; tick <= 100; tick++)
+        {
+            rig.Controller.Update(Input(held: true), aim, tick);
+            Assert.Equal(new PropProgress(tree.Id, 2, 3), rig.Interaction.Progress);
+        }
+
+        Assert.Equal(7, rig.Sender.Intents.Count);
+        Assert.All(rig.Sender.Intents, i => Assert.IsType<PropHitIntent>(i));
+    }
+
+    [Fact]
+    public void RefusedHarvest_OfAPropWithOneHitPoint_ShowsNoCount()
+    {
+        var rig = new PropRig();
+        var rock = rig.Add(PropKindV1.Rock, 2.5f);
+        var aim = rig.AimAt(rock, 0.3f);
+        rig.Controller.Update(Input(pressed: true), aim, 0);
+
+        Assert.True(rig.Interaction.OnReply(Assert.IsType<PropHitIntent>(rig.Sender.Intents[^1]), RejectReason.InventoryFull));
+        Assert.Null(rig.Interaction.Progress);
+        rig.Controller.Update(Input(pressed: true), aim, 40);
+        Assert.Null(rig.Interaction.Progress);
+    }
+
+    [Fact]
+    public void AcceptedAfterARefusedHarvest_TheCountStartsAgain()
+    {
+        var rig = new PropRig();
+        rig.Held.ToolTier = 1;
+        var tree = rig.Add(PropKindV1.Pine, 3f);
+        var aim = rig.AimAt(tree, 1.2f);
+        rig.Controller.Update(Input(pressed: true), aim, 0);
+        rig.Controller.Update(Input(pressed: true), aim, 20);
+        rig.Controller.Update(Input(pressed: true), aim, 40);
+        var hit = Assert.IsType<PropHitIntent>(rig.Sender.Intents[^1]);
+        Assert.True(rig.Interaction.OnReply(hit, RejectReason.InventoryFull));
+
+        // The server accepts a hit again while the prop still stands: it forgot the wear (30 s without a wearing hit).
+        rig.Controller.Update(Input(pressed: true), aim, 60);
+        Assert.False(rig.Interaction.OnReply(hit, RejectReason.None));
+
+        Assert.Equal(new PropProgress(tree.Id, 1, 3), rig.Interaction.Progress);
+        rig.Controller.Update(Input(pressed: true), aim, 80);
+        Assert.Equal(new PropProgress(tree.Id, 2, 3), rig.Interaction.Progress);
+    }
+
+    [Fact]
+    public void OtherRefusals_AreNotARefusedHarvest()
+    {
+        var rig = new PropRig();
+        rig.Held.ToolTier = 1;
+        var tree = rig.Add(PropKindV1.Pine, 3f);
+        rig.Controller.Update(Input(pressed: true), rig.AimAt(tree, 1.2f), 0);
+        var hit = Assert.IsType<PropHitIntent>(Assert.Single(rig.Sender.Intents));
+
+        Assert.False(rig.Interaction.OnReply(hit, RejectReason.RateLimited));
+        Assert.False(rig.Interaction.OnReply(hit, RejectReason.NoHit));
+        Assert.Equal(new PropProgress(tree.Id, 1, 3), rig.Interaction.Progress);
+    }
+
     private static AimRay AimDown(PropRig rig)
     {
         var eye = Horyzont.Client.Tools.AimRayBuilder.EyeFromFeet(rig.Feet, rig.World.Rules);

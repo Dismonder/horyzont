@@ -5,6 +5,7 @@ using GdUnit4;
 using Horyzont.Client.Inventory;
 using Horyzont.Client.Props;
 using Horyzont.Client.Tools;
+using Horyzont.Core.Ids;
 using Horyzont.Core.Intents;
 using Horyzont.Core.Items;
 using Horyzont.Core.Motion;
@@ -28,7 +29,7 @@ namespace Horyzont.Game.Tests.Props;
 /// K6-31 D5, no window: the hand and the multitool hit the props of the layout V1 in a real solo game (and host game) with the real
 /// terrain, the real server and the dummy renderer of a headless run. The player is put next to a prop the renderer drew and looks at
 /// its foot; three presses of the hand break a rock, and the rock disappears from the drawing, the stone arrives in the inventory.
-/// The "Inventory full" warning of a harvest that loses yield is also checked on a remote client of a dedicated server.
+/// A harvest without room is refused with the "Inventory full" warning and the rock stays, also on a remote client of a dedicated server.
 /// </summary>
 [TestSuite]
 public class PropsSoloTests
@@ -101,54 +102,68 @@ public class PropsSoloTests
 
     [TestCase(Timeout = 600000)]
     [RequireGodotRuntime]
-    public async Task Solo_HarvestWithoutRoom_Warns_HarvestThatFitsDoesNot()
+    public async Task Solo_HarvestWithoutRoom_RefusedWithOneWarning_RockStays()
     {
         await using var scene = EngineTestScene.Create();
         var rig = await Rig.StartAsync(scene, host: false);
-        await HarvestRocksWithAFillingBag(rig);
+        await HarvestUntilTheBagIsFull(rig);
         AssertThat(await rig.Fixture.StopAsync()).IsTrue();
     }
 
     [TestCase(Timeout = 600000)]
     [RequireGodotRuntime]
-    public async Task Remote_HarvestWithoutRoom_Warns_HarvestThatFitsDoesNot()
+    public async Task Remote_HarvestWithoutRoom_RefusedWithOneWarning_RockStays()
     {
         await using var scene = EngineTestScene.Create();
         var rig = await Rig.StartRemoteAsync(scene);
         AssertThat(rig.Composition.PropStates is SharedPropStates).IsFalse();
-        await HarvestRocksWithAFillingBag(rig);
+        await HarvestUntilTheBagIsFull(rig);
         AssertThat(await rig.Fixture.StopAsync()).IsTrue();
         AssertThat(await rig.Server!.StopAsync()).IsTrue();
     }
 
-    // Three rocks of two stones each into an inventory with room for three: the first fits, the second loses one, the third loses both.
-    private static async Task HarvestRocksWithAFillingBag(Rig rig)
+    // Room for three stones, two stones a rock: the first rock fits, the second does not and stays.
+    private static async Task HarvestUntilTheBagIsFull(Rig rig)
     {
-        rig.Composition.Inventory!.Selection.SelectSlot(0); // the multitool of the start kit: two hits break a rock
+        var inventory = rig.Composition.Inventory!;
+        inventory.Selection.SelectSlot(0); // the multitool of the start kit: two hits break a rock
         AssertThat(await rig.Fixture.WaitUntil(() => rig.Tools.Settings?.Tool == ToolKind.TerrainManipulator, 10)).IsTrue();
-        var full = await rig.FillInventoryAsync(stoneRoom: 3);
+        var stoneAfter = await rig.FillInventoryAsync(stoneRoom: 3) - 1;
+        var planet = rig.Player.Planet;
 
-        await HarvestRockAsync(rig, full - 1, warns: false);
-        await HarvestRockAsync(rig, full, warns: true);
-        await HarvestRockAsync(rig, full, warns: true);
-    }
-
-    private static async Task HarvestRockAsync(Rig rig, int stoneAfter, bool warns)
-    {
-        var rock = await rig.AimAtAsync(p => p.Kind == PropKindV1.Rock);
-        AssertThat(rock is not null).IsTrue();
-        rig.Replies.Clear();
-        rig.LostAfterReplies.Clear();
+        var first = await rig.AimAtAsync(p => p.Kind == PropKindV1.Rock);
+        AssertThat(first is not null).IsTrue();
+        var drawn = rig.Renderer.InstanceCount(planet, first!.Value.Id.Region);
         rig.Script.Repeat = () => ToolRig.Frame(primaryHeld: true);
         AssertThat(await rig.Fixture.WaitUntil(() => rig.Replies.Any(r => r.AppliedOpId.Value > 0), 30)).IsTrue();
         rig.Script.Repeat = null;
-
-        // The first hit only wore the rock; the warning comes with the reply that carries the harvest, never before.
-        var harvest = rig.Replies.FindIndex(r => r.AppliedOpId.Value > 0);
-        AssertThat(harvest > 0).IsTrue();
-        AssertThat(string.Join(',', rig.LostAfterReplies)).IsEqual(warns ? harvest.ToString(CultureInfo.InvariantCulture) : string.Empty);
-        AssertThat(rig.Composition.Inventory!.Feed.Active.Any(t => t.Kind == PickupToastKind.InventoryFull)).IsEqual(warns);
         AssertThat(await rig.Fixture.WaitUntil(() => rig.StoneCount() == stoneAfter, 20)).IsTrue();
+        AssertThat(await rig.Fixture.WaitUntil(() => rig.Renderer.InstanceCount(planet, first.Value.Id.Region) == drawn - 1, 20)).IsTrue();
+        AssertThat(rig.Refused.Count).IsEqual(0);
+        AssertThat(inventory.Feed.Active.Any(t => t.Kind == PickupToastKind.InventoryFull)).IsFalse();
+
+        var second = await rig.AimAtAsync(p => p.Kind == PropKindV1.Rock);
+        AssertThat(second is not null).IsTrue();
+        var id = second!.Value.Id;
+        drawn = rig.Renderer.InstanceCount(planet, id.Region);
+        rig.Replies.Clear();
+
+        // Hold on well past the first refusal: the hits go on and the one warning stays.
+        rig.Script.Repeat = () => ToolRig.Frame(primaryHeld: true);
+        AssertThat(await rig.Fixture.WaitUntil(() => rig.Replies.Count(r => r.Reason == RejectReason.InventoryFull) >= 3, 30)).IsTrue();
+        rig.Script.Repeat = null;
+
+        // The warning comes with each refusing reply, never before.
+        var refusing = rig.Replies.Select((reply, index) => (reply.Reason, index)).Where(r => r.Reason == RejectReason.InventoryFull).Select(r => r.index);
+        AssertThat(string.Join(',', rig.Refused)).IsEqual(string.Join(',', refusing));
+        AssertThat(inventory.Feed.Active.Count(t => t.Kind == PickupToastKind.InventoryFull)).IsEqual(1);
+        var progress = rig.Tools.Props!.AimedProgress!.Value;
+        AssertThat(progress.Hits).IsEqual(progress.Total - 1);
+        AssertThat(rig.Replies.Any(r => r.AppliedOpId.Value > 0)).IsFalse();
+        AssertThat(rig.ServerHarvested(id)).IsFalse();
+        AssertThat(rig.Composition.PropStates!.IsHarvested(planet, id)).IsFalse();
+        AssertThat(rig.Renderer.InstanceCount(planet, id.Region)).IsEqual(drawn);
+        AssertThat(rig.StoneCount()).IsEqual(stoneAfter);
     }
 
     private static async Task HitRockWithTheHand(Rig rig)
@@ -217,8 +232,8 @@ public class PropsSoloTests
 
         public List<IntentReply> Replies { get; } = [];
 
-        /// <summary>For every lost yield, the number of replies answered before the one that reported it.</summary>
-        public List<int> LostAfterReplies { get; } = [];
+        /// <summary>For every refusal warning, the number of replies answered before the one that raised it.</summary>
+        public List<int> Refused { get; } = [];
 
         public static async Task<Rig> StartAsync(EngineTestScene scene, bool host)
         {
@@ -272,7 +287,7 @@ public class PropsSoloTests
             // The hand: the empty last slot of the hotbar (the multitool of the start kit is in the first).
             rig.Composition.Inventory!.Selection.SelectSlot(9);
             rig.Tools.IntentAnswered += (reply, _) => rig.Replies.Add(reply);
-            rig.Tools.HarvestYieldLost += () => rig.LostAfterReplies.Add(rig.Replies.Count);
+            rig.Tools.HarvestRefused += () => rig.Refused.Add(rig.Replies.Count);
             if (!await fixture.WaitUntil(() => rig.Renderer.BuiltRegions >= 30 && rig.Renderer.PendingJobs == 0, 120)
                 || !await fixture.WaitUntil(() => rig.Tools.Controller is not null, 30))
             {
@@ -284,6 +299,8 @@ public class PropsSoloTests
 
         /// <summary>Pitch that puts the eye ray through the foot of a prop 2 m ahead (the eye is about 1.6 m up).</summary>
         public const float LookAtFootRadians = -0.58f;
+
+        public bool ServerHarvested(PropId id) => ServerSide.Server!.State.HarvestedProps.Contains(Player.Planet, id);
 
         public int StoneCount() =>
             Composition.Inventory!.Inventory.TryGetTypeId(StoneKey, out var type) ? Composition.Inventory.Inventory.CountOf(type) : 0;
