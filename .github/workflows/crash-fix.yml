@@ -45,7 +45,7 @@ jobs:
       - name: ProcDump
         run: |
           curl -sSfLo procdump.zip https://download.sysinternals.com/files/Procdump.zip
-          unzip -q procdump.zip -d /c/procdump
+          powershell -NoProfile -Command "Expand-Archive -Path procdump.zip -DestinationPath C:\\procdump -Force"
           mkdir -p /c/dumps
       - name: Repeat until exits are counted
         env:
