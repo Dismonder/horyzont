@@ -1,4 +1,5 @@
 using System.Diagnostics;
+
 using Godot;
 
 namespace Horyzont.Game.Tests.Support;
