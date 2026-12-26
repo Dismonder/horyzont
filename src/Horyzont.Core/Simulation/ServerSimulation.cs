@@ -149,6 +149,12 @@ public sealed class ServerSimulation
             reason = _props!.Resolve(player, propHit, out var harvest);
             if (reason != RejectReason.None)
             {
+                if (reason == RejectReason.InventoryFull)
+                {
+                    // This refusal ran the whole last hit: it counts against the rate limit like an accepted one.
+                    IntentValidator.BucketFor(intent, buckets!)!.Consume();
+                }
+
                 return IntentResult.Rejected(reason);
             }
 

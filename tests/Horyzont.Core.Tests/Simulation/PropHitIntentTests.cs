@@ -392,22 +392,176 @@ public sealed class PropHitIntentTests
         AssertHarvest(f, f.Hit(tree.Id), tree);
     }
 
+    private static int MaxStack(PropWorldFixture f, string key) =>
+        f.Content.Items.TryGet(key, out var item) ? item.MaxStack : throw new ArgumentException($"No item '{key}' in the content.", nameof(key));
+
+    /// <summary>Every slot holds a tool but hotbar slot 1 (three gems of five) and bag slot 0, which the test fills.</summary>
+    private static void FillAllButBagSlot0(PropWorldFixture f)
+    {
+        f.FillWithTools(PropWorldFixture.Bag(), 1, WorldFactory.BagSize - 1);
+        f.FillWithTools(PropWorldFixture.Hotbar(), 2, WorldFactory.HotbarSize - 2);
+    }
+
+    private static void FreeBagSlot(PropWorldFixture f, int slot) => f.Apply(new ItemDestroyOp(
+        new SlotRef(PropWorldFixture.Bag(), (ushort)slot), f.Item(SurvivalContentFactory.ToolKey), 1, ItemSink.Admin));
+
+    private static void AssertRefusedInventoryFull(PropWorldFixture f, IntentResult result, PropInstance prop, ulong lastOpBefore)
+    {
+        Assert.Equal(RejectReason.InventoryFull, result.Reason);
+        Assert.Null(result.Applied);
+        Assert.False(f.State.HarvestedProps.Contains(PropWorldFixture.Planet, prop.Id));
+        Assert.Equal(lastOpBefore, f.State.LastOpId.Value);
+    }
+
     [Fact]
-    public void Hit_InventoryFull_HarvestWithoutItems()
+    public void Hit_NoRoom_RefusedInventoryFull_PropStays()
     {
         var f = Near(PropKindV1.Rock, out var rock);
         f.FillWithTools(PropWorldFixture.Bag(), 0, WorldFactory.BagSize);
         f.FillWithTools(PropWorldFixture.Hotbar(), 2, WorldFactory.HotbarSize - 2);
         var tools = f.Count(SurvivalContentFactory.ToolKey);
+        var lastOp = f.State.LastOpId.Value;
+        var journaled = f.Sim.Journal.Entries.Count;
 
         var result = f.Hit(rock.Id, 0);
 
-        // Nothing fits, so the harvest is the only component (D11): the prop is gone, the items are lost, and the hit is not refused.
-        Assert.True(result.IsAccepted, $"{result.Reason}");
-        Assert.Equal(new PropHarvestOp(PropWorldFixture.Planet, rock.Id, f.State.CurrentTick), result.Applied!.Operation);
-        Assert.True(f.State.HarvestedProps.Contains(PropWorldFixture.Planet, rock.Id));
+        AssertRefusedInventoryFull(f, result, rock, lastOp);
+        Assert.Equal(journaled, f.Sim.Journal.Entries.Count);
         Assert.Equal(0, f.Count(SurvivalContentFactory.StoneKey));
         Assert.Equal(tools, f.Count(SurvivalContentFactory.ToolKey));
+    }
+
+    [Fact]
+    public void Hit_YieldFitsExactly_Harvested()
+    {
+        var f = Near(PropKindV1.Pine, out var tree);
+        var max = MaxStack(f, Wood);
+        f.GiveBag(1, 0, Wood, max - 3, max);
+        FillAllButBagSlot0(f);
+        AssertAcceptedWithoutOperation(f.Hit(tree.Id));
+        AssertAcceptedWithoutOperation(f.Hit(tree.Id));
+
+        AssertHarvest(f, f.Hit(tree.Id), tree);
+
+        Assert.Equal(max, f.Count(Wood));
+    }
+
+    [Fact]
+    public void Hit_OneShortOfRoom_RefusedAndNothingCreated()
+    {
+        var f = Near(PropKindV1.Pine, out var tree);
+        var max = MaxStack(f, Wood);
+        f.GiveBag(1, 0, Wood, max - 2, max);
+        FillAllButBagSlot0(f);
+        AssertAcceptedWithoutOperation(f.Hit(tree.Id));
+        AssertAcceptedWithoutOperation(f.Hit(tree.Id));
+        var lastOp = f.State.LastOpId.Value;
+
+        AssertRefusedInventoryFull(f, f.Hit(tree.Id), tree, lastOp);
+        Assert.Equal(max - 2, f.Count(Wood));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Hit_MixedYield_RoomForOneOfTwo_NothingCreated(bool roomForTheStone)
+    {
+        // The boulder gives 5 stone and 1 gem; hotbar slot 1 holds 3 gems of at most 5.
+        var f = Near(PropKindV1.Boulder, out var boulder);
+        if (roomForTheStone)
+        {
+            // One free slot takes the stone; the gem stack is full, so the gem has nowhere to go.
+            f.GiveHotbar(1, 1, SurvivalContentFactory.GemKey, 2, 5);
+            FillAllButBagSlot0(f);
+        }
+        else
+        {
+            // No free slot: the gem fits its stack, the stone does not fit anywhere.
+            f.FillWithTools(PropWorldFixture.Bag(), 0, WorldFactory.BagSize);
+            f.FillWithTools(PropWorldFixture.Hotbar(), 2, WorldFactory.HotbarSize - 2);
+        }
+
+        var gems = f.Count(SurvivalContentFactory.GemKey);
+        for (var i = 0; i < 29; i++)
+        {
+            AssertAcceptedWithoutOperation(f.Hit(boulder.Id));
+        }
+
+        var lastOp = f.State.LastOpId.Value;
+
+        AssertRefusedInventoryFull(f, f.Hit(boulder.Id), boulder, lastOp);
+        Assert.Equal(0, f.Count(SurvivalContentFactory.StoneKey));
+        Assert.Equal(gems, f.Count(SurvivalContentFactory.GemKey));
+    }
+
+    [Fact]
+    public void Hit_Refused_KeepsHitPoints_NextHitAfterFreeingASlotHarvests()
+    {
+        var f = Near(PropKindV1.Pine, out var tree);
+        f.FillWithTools(PropWorldFixture.Bag(), 0, WorldFactory.BagSize);
+        f.FillWithTools(PropWorldFixture.Hotbar(), 2, WorldFactory.HotbarSize - 2);
+        AssertAcceptedWithoutOperation(f.Hit(tree.Id));
+        AssertAcceptedWithoutOperation(f.Hit(tree.Id));
+        var lastOp = f.State.LastOpId.Value;
+        AssertRefusedInventoryFull(f, f.Hit(tree.Id), tree, lastOp);
+        AssertRefusedInventoryFull(f, f.Hit(tree.Id), tree, lastOp);
+
+        FreeBagSlot(f, 0);
+
+        // The two hits that wore the tree still count: one hit finishes it.
+        AssertHarvest(f, f.Hit(tree.Id), tree);
+        Assert.Equal(3, f.Count(Wood));
+    }
+
+    [Fact]
+    public void Hit_Refused_DoesNotRefreshTheWear()
+    {
+        var f = Near(PropKindV1.Pine, out var tree);
+        f.FillWithTools(PropWorldFixture.Bag(), 0, WorldFactory.BagSize);
+        f.FillWithTools(PropWorldFixture.Hotbar(), 2, WorldFactory.HotbarSize - 2);
+        AssertAcceptedWithoutOperation(f.Hit(tree.Id));
+        AssertAcceptedWithoutOperation(f.Hit(tree.Id));
+        f.Sim.Ticks(1700);
+        Assert.Equal(RejectReason.InventoryFull, f.Hit(tree.Id).Reason);
+        f.Sim.Ticks(100);
+        FreeBagSlot(f, 0);
+
+        // 30 s after the last hit that wore it the tree is whole again, refused hit or not.
+        AssertAcceptedWithoutOperation(f.Hit(tree.Id));
+    }
+
+    [Fact]
+    public void Hit_Refused_InventoryFull_CostsAToken()
+    {
+        var f = Near(PropKindV1.Rock, out var rock);
+        f.FillWithTools(PropWorldFixture.Bag(), 0, WorldFactory.BagSize);
+        f.FillWithTools(PropWorldFixture.Hotbar(), 2, WorldFactory.HotbarSize - 2);
+        var hit = new PropHitIntent(PropWorldFixture.Planet, rock.Id, 0);
+
+        // The refusal ran the whole hit, so it is limited like an accepted one (a burst of four).
+        for (var i = 0; i < 4; i++)
+        {
+            Assert.Equal(RejectReason.InventoryFull, f.Submit(hit).Reason);
+        }
+
+        Assert.Equal(RejectReason.RateLimited, f.Submit(hit).Reason);
+    }
+
+    [Fact]
+    public void Hit_PlayerWithoutContainers_HarvestWithoutItems()
+    {
+        var state = WorldState.CreateNew(
+            WorldFactory.DefaultWorldId, 42, [WorldFactory.HomePlanetParams with { GeneratorProfile = WorldFactory.PropProfile }],
+            [WorldFactory.StoneBlockKey], SurvivalContentFactory.PropMaterialKeys, SurvivalContentFactory.PropItemKeys);
+        var f = new PropWorldFixture(players: 0, state: state, toolKey: null);
+        f.Apply(f.Sim.Sim.PreparePlayerJoin(new PlatformIdentity(IdentityPlatform.Dev, 1), "player1"));
+        var rock = f.FindProp(PropKindV1.Rock);
+        f.StandBeside(rock, 3f);
+
+        var result = f.Hit(rock.Id, 0);
+
+        Assert.True(result.IsAccepted, $"{result.Reason}");
+        Assert.Equal(new PropHarvestOp(PropWorldFixture.Planet, rock.Id, f.State.CurrentTick), result.Applied!.Operation);
     }
 
     [Fact]

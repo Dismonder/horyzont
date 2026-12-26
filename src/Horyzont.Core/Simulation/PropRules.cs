@@ -148,8 +148,11 @@ internal sealed class PropRules(WorldState state, ITerrainService terrain, Survi
                     continue;
                 }
 
-                // What does not fit is lost until dropped items exist (D11); the harvest is never blocked.
-                ItemPlacement.Create(hotbar!.Id, hotbarSlots, bag.Id, bagSlots, type, entry.Count, item.MaxStack, ItemSource.Harvest, _components);
+                // Whole or not at all (D11): the prop stays with its hit points until every item of the yield has room.
+                if (ItemPlacement.Create(hotbar!.Id, hotbarSlots, bag.Id, bagSlots, type, entry.Count, item.MaxStack, ItemSource.Harvest, _components) < entry.Count)
+                {
+                    return RejectReason.InventoryFull;
+                }
             }
         }
 
