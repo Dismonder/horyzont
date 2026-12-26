@@ -7,6 +7,7 @@ using Horyzont.Client.Session;
 using Horyzont.Client.Ships;
 using Horyzont.Client.Tools;
 using Horyzont.Core.Content;
+using Horyzont.Core.Ids;
 using Horyzont.Core.Intents;
 using Horyzont.Core.Operations;
 using Horyzont.Core.Protocol;
@@ -41,7 +42,7 @@ public sealed partial class ToolNode : Node, IClientSessionListener
     private const int ShipObserveEveryTicks = 6;
 
     private ClientRuntime? _client;
-    private Func<ServerHello, IToolWorldView>? _views;
+    private Func<ServerHello, BlockContentTable, IToolWorldView>? _views;
     private Func<IEditPrediction>? _predictionFactory;
     private IEditPrediction? _prediction;
     private ILocalPlayerView? _player;
@@ -51,7 +52,7 @@ public sealed partial class ToolNode : Node, IClientSessionListener
     private IToolWorldView? _view;
     private ShipModeSwitch? _ship;
     private BlockInteraction? _interaction;
-    private readonly Dictionary<uint, Intent> _sent = [];
+    private readonly Dictionary<uint, (Intent Intent, bool YieldAtRisk)> _sent = [];
     private ToolKind? _hotbarTool;
     private long _tick;
     private int _accepted;
@@ -62,6 +63,9 @@ public sealed partial class ToolNode : Node, IClientSessionListener
 
     /// <summary>Raised on the main thread when the server accepted a dig (the terrain tool in removal mode); the inventory warns when the yield did not fit.</summary>
     public event Action? DigAccepted;
+
+    /// <summary>Raised on the main thread when an accepted hit harvested a prop whose yield did not fit the inventory (K6-31 D11).</summary>
+    public event Action? HarvestYieldLost;
 
     /// <summary>Gets or sets the inventory whose selected hotbar slot decides the tool and whose open screen blocks the input; null without one.</summary>
     public InventoryNode? Inventory { get; set; }
@@ -129,7 +133,7 @@ public sealed partial class ToolNode : Node, IClientSessionListener
     public MaterialPalette? Materials { get; private set; }
 
     /// <summary>Gets the planet of the local player (the frame of <see cref="Preview"/>).</summary>
-    public Horyzont.Core.Ids.PlanetId Planet => _player?.Planet ?? default;
+    public PlanetId Planet => _player?.Planet ?? default;
 
     /// <summary>Gets the space of the planet frame of <see cref="Preview"/> (through the planet node, K5-20).</summary>
     public PlanetSpace Space => FrameNodes.PlanetSpaceOf(Planet);
@@ -167,7 +171,7 @@ public sealed partial class ToolNode : Node, IClientSessionListener
     {
         ArgumentNullException.ThrowIfNull(server);
         ArgumentNullException.ThrowIfNull(terrain);
-        Initialize(client, hello => new GodotToolWorldView(server.State, terrain(), hello.YourPlayer),
+        Initialize(client, (hello, content) => new GodotToolWorldView(server.State, terrain(), content, hello.YourPlayer),
             () => NoEditPrediction.Instance, player, rules, loggers);
     }
 
@@ -179,7 +183,7 @@ public sealed partial class ToolNode : Node, IClientSessionListener
     /// <param name="rules">Game rules.</param>
     /// <param name="loggers">Loggers.</param>
     public void Initialize(
-        ClientRuntime client, Func<ServerHello, IToolWorldView> views, Func<IEditPrediction> prediction,
+        ClientRuntime client, Func<ServerHello, BlockContentTable, IToolWorldView> views, Func<IEditPrediction> prediction,
         ILocalPlayerView player, GameRules rules, ILoggerFactory loggers)
     {
         ArgumentNullException.ThrowIfNull(client);
@@ -225,7 +229,8 @@ public sealed partial class ToolNode : Node, IClientSessionListener
     public void OnServerHello(ServerHello hello)
     {
         ArgumentNullException.ThrowIfNull(hello);
-        _view = _views!(hello);
+        var content = BlockContentTable.Create(hello.BlockTypes, BlockDefinitions ?? new Dictionary<string, BlockTypeDef>());
+        _view = _views!(hello, content);
         _prediction = _predictionFactory!();
         Pending = new PendingIntentTracker(_prediction, _loggers!.CreateLogger<PendingIntentTracker>());
         Blocks = BlockPalette.FromHello(hello);
@@ -233,9 +238,8 @@ public sealed partial class ToolNode : Node, IClientSessionListener
         _sent.Clear();
         _hotbarTool = null;
         Controller = new ToolController(
-            _rules, _view, new RecordingSender(new SessionIntentSender(_client!.Session), _sent), Pending, Blocks, Materials,
+            _rules, _view, new RecordingSender(new SessionIntentSender(_client!.Session), _sent, YieldAtRisk), Pending, Blocks, Materials,
             _loggers!.CreateLogger<ToolController>());
-        var content = BlockContentTable.Create(hello.BlockTypes, BlockDefinitions ?? new Dictionary<string, BlockTypeDef>());
         if (Inventory is { } eater)
         {
             // K6-33 D21: with food in the selected slot and no tool, a fresh press eats it (a prop under the crosshair has priority in the controller).
@@ -266,15 +270,22 @@ public sealed partial class ToolNode : Node, IClientSessionListener
             observer.NoteReply(reply);
         }
 
-        var known = _sent.Remove(reply.ClientSeq, out var intent);
+        var known = _sent.Remove(reply.ClientSeq, out var sent);
         if (Pending is null || !Pending.OnReply(reply, out var outcome))
         {
             return;
         }
 
-        if (known && outcome == PendingIntentOutcome.Accepted && intent is TerrainToolIntent { Mode: TerrainEditMode.Remove })
+        if (known && outcome == PendingIntentOutcome.Accepted)
         {
-            DigAccepted?.Invoke();
+            if (sent.Intent is TerrainToolIntent { Mode: TerrainEditMode.Remove })
+            {
+                DigAccepted?.Invoke();
+            }
+            else if (sent.YieldAtRisk && reply.AppliedOpId != OpId.None) // without an operation the hit only wore the prop down
+            {
+                HarvestYieldLost?.Invoke();
+            }
         }
 
         LastReply = reply;
@@ -376,8 +387,14 @@ public sealed partial class ToolNode : Node, IClientSessionListener
         }
     }
 
+    // Judged when the hit leaves: at the reply the inventory may already hold the harvest.
+    // shortcut: two harvests in flight at once are judged against the same inventory; an exact answer needs the server to report the loss (protocol).
+    private bool YieldAtRisk(Intent intent) =>
+        intent is PropHitIntent && Inventory is { } held && Controller?.Props?.AimedYield is { } yield && !held.Inventory.HasRoomFor(yield);
+
     /// <summary>Remembers each intent by its sequence number, to know what a reply answers.</summary>
-    private sealed class RecordingSender(IIntentSender inner, Dictionary<uint, Intent> sent) : IIntentSender
+    private sealed class RecordingSender(IIntentSender inner, Dictionary<uint, (Intent Intent, bool YieldAtRisk)> sent, Func<Intent, bool> yieldAtRisk)
+        : IIntentSender
     {
         private const int MaxRemembered = 64;
 
@@ -391,7 +408,7 @@ public sealed partial class ToolNode : Node, IClientSessionListener
                 sent.Clear(); // replies that never came; the HUD loses at most one warning
             }
 
-            sent[seq] = intent;
+            sent[seq] = (intent, yieldAtRisk(intent));
             return seq;
         }
     }

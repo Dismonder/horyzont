@@ -8,6 +8,7 @@ using Godot;
 using Horyzont.Client.Tools;
 using Horyzont.Core.Intents;
 using Horyzont.Core.Operations;
+using Horyzont.Core.World.Blocks;
 using Horyzont.Game.Client.Tools;
 using Horyzont.Game.Constructs;
 using Horyzont.Game.Planet;
@@ -338,7 +339,7 @@ public class ToolScenarioTests
         rig.Tools.InputSource = new ToolRig.ScriptedTools();
         var state = rig.Composition.Server!.State;
         var service = rig.Composition.TerrainFactory!.Terrain!.Voxel;
-        var view = new GodotToolWorldView(state, service, rig.PlayerId);
+        var view = new GodotToolWorldView(state, service, BlockContentTable.Empty, rig.PlayerId);
         var rules = rig.Composition.Server.Simulation.Rules;
         var hello = rig.Composition.Client!.Hello!;
         var controller = new ToolController(

@@ -20,6 +20,8 @@ namespace Horyzont.Testing;
 /// </summary>
 public sealed class FakeTerrainService(float surfaceRadius = 4000f, float voxelSizeMeters = 1f) : ITerrainService
 {
+    private const float RaycastStepMeters = 0.05f;
+
     private readonly Dictionary<TerrainBlockKey, byte[]> _blocks = [];
     private readonly List<TerrainBlockKey> _keys = [];
 
@@ -57,6 +59,15 @@ public sealed class FakeTerrainService(float surfaceRadius = 4000f, float voxelS
 
     /// <summary>Result of <see cref="MeasureSphere"/>; null makes it return false (nothing measurable).</summary>
     public MeasuredSphere? MeasureResult { get; set; }
+
+    /// <summary>
+    /// When set, <see cref="Raycast"/> walks along the ray in steps of 5 cm and stops at the first point this calls solid, instead of testing the
+    /// sphere (ledges and ridges).
+    /// </summary>
+    public Func<Vector3, bool>? RaycastModel { get; set; }
+
+    /// <summary>Number of <see cref="Raycast"/> calls.</summary>
+    public int RaycastCalls { get; private set; }
 
     /// <summary>Number of <see cref="MeasureSphere"/> calls.</summary>
     public int MeasureCalls { get; private set; }
@@ -168,7 +179,23 @@ public sealed class FakeTerrainService(float surfaceRadius = 4000f, float voxelS
 
     public bool Raycast(PlanetId planet, Vector3 origin, Vector3 direction, float maxDistance, out TerrainHit hit)
     {
+        RaycastCalls++;
         hit = default;
+        if (RaycastModel is { } model)
+        {
+            for (var walked = 0f; walked <= maxDistance; walked += RaycastStepMeters)
+            {
+                var point = origin + (direction * walked);
+                if (model(point))
+                {
+                    hit = new TerrainHit(point, TerrainMath.UpAt(point), walked);
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         var r = SurfaceRadius;
         var c = origin.LengthSquared() - (r * r);
         if (c <= 0)

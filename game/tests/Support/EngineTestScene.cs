@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 using Godot;
 
 namespace Horyzont.Game.Tests.Support;
@@ -8,6 +10,8 @@ namespace Horyzont.Game.Tests.Support;
 /// </summary>
 public sealed class EngineTestScene : IAsyncDisposable
 {
+    private const double MinWaitSeconds = 60;
+
     private readonly Node _root;
 
     private EngineTestScene(Node root) => _root = root;
@@ -43,12 +47,14 @@ public sealed class EngineTestScene : IAsyncDisposable
     }
 
     /// <summary>
-    /// Waits frame by frame until <paramref name="condition"/> holds; returns false after <paramref name="maxFrames"/> frames.
-    /// No sleeping: the limit is counted in frames.
+    /// Waits frame by frame until <paramref name="condition"/> holds; returns false after <paramref name="maxFrames"/> frames,
+    /// but never before <see cref="MinWaitSeconds"/>: headless frames are not capped, so a slow machine can run through the
+    /// frame limit while the voxel worker threads are still building.
     /// </summary>
     public async Task<bool> WaitFramesUntil(Func<bool> condition, int maxFrames)
     {
-        for (var i = 0; i < maxFrames; i++)
+        var watch = Stopwatch.StartNew();
+        for (var i = 0; i < maxFrames || watch.Elapsed.TotalSeconds < MinWaitSeconds; i++)
         {
             if (condition())
             {

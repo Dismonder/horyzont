@@ -174,6 +174,20 @@ public class FunctionalBlocksTests
         AssertThat(Math.Abs(open.GetAabb().Size.Y - 1f) < 0.001f).IsTrue();
     }
 
+    [TestCase(Timeout = 120000)]
+    [RequireGodotRuntime]
+    public void BlockMaterial_GlowColourOnlyForTheMaterialOfALight()
+    {
+        var catalog = BlockContentLoader.Load();
+        using var visuals = BlockVisuals.Create(catalog);
+
+        var glow = visuals.Material.GetShaderParameter("glow_colors").AsColorArray();
+
+        AssertThat(catalog.TryGet(Lamp, out var lamp)).IsTrue();
+        AssertThat(glow[lamp!.Def.MaterialId - 1]).IsEqual(Godot.Color.Color8(0xFF, 0xD9, 0xA0));
+        AssertThat(glow.Count(c => c.R + c.G + c.B > 0f)).IsEqual(1);
+    }
+
     private static async Task Settle(EngineTestScene scene, ConstructTestWorld w) =>
         AssertThat(await scene.WaitFramesUntil(() => w.World.PendingJobs == 0, 600)).IsTrue();
 

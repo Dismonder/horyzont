@@ -19,6 +19,7 @@ using Horyzont.Game.Server.Characters;
 using Horyzont.Game.Tests.Character.Fixtures;
 using Horyzont.Game.Tests.Support;
 using Horyzont.Game.Tests.Terrain;
+using Horyzont.Server.Space;
 
 using static GdUnit4.Assertions;
 
@@ -72,7 +73,11 @@ public class WalkTests
             GroundAcceleration = movement.GroundAcceleration * 4f,
             GroundDeceleration = movement.GroundDeceleration * 4f,
         };
-        var run = new WalkRun(scene, start, fast);
+        var run = new WalkRun(scene, start, fast)
+        {
+            // A slow machine cannot stream the terrain for four times the sprint speed: wait for it instead of falling through.
+            IsGroundReady = feet => world.Service.GetReadiness(TerrainTestWorld.Planet.Id, feet, 8f, float.PositiveInfinity) == PlanetTerrainReadiness.Ready,
+        };
         using var generator = GeneratorProfiles.CreateGenerator(TerrainTestWorld.Planet);
         using var probe = new GeneratorProbe(generator);
         var buried = 0;
@@ -157,6 +162,9 @@ public class WalkTests
 
         public Action<long>? OnTick { get; set; }
 
+        /// <summary>When set, ticks in which the terrain around the feet is not ready are skipped and not counted.</summary>
+        public Func<Vector3, bool>? IsGroundReady { get; init; }
+
         public async Task StartAsync()
         {
             var up = TerrainMath.UpAt(Start);
@@ -210,6 +218,11 @@ public class WalkTests
             }
 
             var feet = Body.Feet;
+            if (IsGroundReady is not null && !IsGroundReady(feet))
+            {
+                return;
+            }
+
             var upBefore = TerrainMath.UpAt(feet);
             _tracker.Advance(upBefore, 0f, 0f);
             var wire = new PlayerInput(0, 0f, 1f, _tracker.YawFor(upBefore), 0f, InputButtons.Sprint);
