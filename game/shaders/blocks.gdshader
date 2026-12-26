@@ -11,7 +11,9 @@ void fragment() {
 	// A lit block shows the colour of its light, the same by day and by night; the darker pixel edge keeps single blocks countable.
 	vec2 pixel = fract(UV) * 16.0;
 	float edge = pixel.x < 1.0 || pixel.y < 1.0 ? 0.8 : 1.0;
+	// AgX washes a bright colour out, so the colour is squared to keep its hue; times 3 puts it above the bloom threshold of the sky.
+	vec3 glow = glow_colors[int(UV2.x + 0.5)].rgb;
 	ALBEDO = texel.rgb * (1.0 - UV2.y);
-	EMISSION = glow_colors[int(UV2.x + 0.5)].rgb * edge * UV2.y;
+	EMISSION = glow * glow * 3.0 * edge * UV2.y;
 	ROUGHNESS = 0.9;
 }
