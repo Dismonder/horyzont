@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         engine: [patched]
-        copy: [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p]
+        copy: [a, b, c, d, e, f, g, h, i]
     runs-on: windows-latest
     timeout-minutes: 75
     defaults:
@@ -59,20 +59,179 @@ jobs:
 
           analyse() { # dump
             local d="$(cygpath -w "$1")"
-            cdbq() { MSYS_NO_PATHCONV=1 _NT_SYMBOL_PATH='srv*C:\sym*https://msdl.microsoft.com/download/symbols' "$CDB" -z "$d" -c ".exepath+ $exedir; .reload; $1 q" 2>&1; }
-            cdbq ".exr -1; .ecxr; kn 40; lm;" > cdb.txt
-            grep -aE "ExceptionAddress|ExceptionCode|Parameter\[|^[0-9a-f]{2} " cdb.txt | head -n 60 | sed 's/^/DIAG cdb: /'
-            grep -aE "^[0-9a-f]{8}\`[0-9a-f]{8} [0-9a-f]{8}\`[0-9a-f]{8} +godot" cdb.txt | head -n 12 | sed 's/^/DIAG mod: /'
-            # Without symbols of the engine, the strings which each frame's code loads name the function:
-            # ERR_* and ZN_ASSERT pass their function, file and message as literals.
-            # RetAddr of a frame points into the next one; @rip covers the faulting frame itself.
-            { echo "rip rip @rip faulting"; grep -aE "^[0-9a-f]{2} " cdb.txt | head -n 16; } > frames.txt
-            while read -r n sp ret site; do
-              echo "DIAG frame $n $site (strings below: the code which returns to $ret)"
-              cdbq ".ecxr; ub $ret L80;" | grep -a "lea " | grep -oE "\([0-9a-f]{8}\`[0-9a-f]{8}\)" | tr -d '()' | sed 's/^/da /; s/$/;/' | tr '\n' ' ' > cmds.txt
-              [ -s cmds.txt ] && cdbq "$(cat cmds.txt)" | grep -a '"' | sed 's/^[^"]*//' | sort -u | grep -aE '[A-Za-z_]{4}' | head -n 14 | sed 's/^/DIAG str: /'
-            done < frames.txt
-            cdbq "~*kn 10;" | grep -aE "Id:|^[0-9a-f]{2} " | head -n 120 | sed 's/^/DIAG thread: /'
+            cdbq() { MSYS_NO_PATHCONV=1 "$CDB" -z "$d" -i "$exedir" -y "$exedir;srv*C:\\sym*https://msdl.microsoft.com/download/symbols" -c ".reload; $1 q" 2>&1; }
+            cdbq ".exr -1; .ecxr; .lines -e; kn 60;" > cdb.txt
+            grep -aE "ExceptionAddress|ExceptionCode|Parameter\[|^[0-9a-f]{2} " cdb.txt | head -n 70 | sed 's/^/DIAG cdb: /'
+            grep -qaE "^00 " cdb.txt || head -n 80 cdb.txt | sed 's/^/DIAG raw: /'
+            if [ -z "$SYMBOLS" ]; then
+              # Without symbols of the engine, the strings which each frame's code loads name the function:
+              # ERR_* and ZN_ASSERT pass their function, file and message as literals.
+              # RetAddr of a frame points into the next one; @rip covers the faulting frame itself.
+              { echo "rip rip @rip faulting"; grep -aE "^[0-9a-f]{2} " cdb.txt | head -n 16; } > frames.txt
+              while read -r n sp ret site; do
+                echo "DIAG frame $n $site (strings below: the code which returns to $ret)"
+                cdbq ".ecxr; ub $ret L80;" < /dev/null | grep -a "lea " | grep -oE "\([0-9a-f]{8}\`[0-9a-f]{8}\)" | tr -d '()' | sed 's/^/da /; s/$/;/' | tr '\n' ' ' > cmds.txt
+                [ -s cmds.txt ] && cdbq "$(cat cmds.txt)" < /dev/null | grep -a '"' | sed 's/^[^"]*//' | sort -u | grep -aE '[A-Za-z_]{4}' | head -n 14 | sed 's/^/DIAG str: /'
+              done < frames.txt
+            fi
+            cdbq "~*kn 14;" | grep -aE "Id:|^[0-9a-f]{2} " | head -n 160 | sed 's/^/DIAG thread: /'
+          }
+
+          runs=0; crashed=0; failed=0; analysed=0
+          end=$((SECONDS + 1800))
+          while [ $SECONDS -lt $end ]; do
+            runs=$((runs + 1))
+            rm -f /c/dumps/*.dmp stop.flag
+            : > procdump.log
+            # The adapter starts Godot several times (version, compile, tests) and ProcDump follows one process:
+            # start a new watcher each time until the tests are over.
+            ( while [ ! -f stop.flag ]; do
+                /c/procdump/procdump64.exe -accepteula -g -b -e 1 -f 80000003 -n 1 -w godot.windows.editor.double.x86_64.mono.exe 'C:\dumps' >> procdump.log 2>&1
+              done ) &
+            watcher=$!
+            sleep 2
+            timeout 200 dotnet test game/Horyzont.Game.csproj --no-build --settings game/.runsettings --filter "FullyQualifiedName~TerrainEditTests&FullyQualifiedName!~ReloadFromStream" -- RunConfiguration.TreatNoTestsAsError=true > test.log 2>&1
+            rc=$?
+            # Time to finish the last dump, then stop the watcher which waits for a next process.
+            sleep 5
+            touch stop.flag
+            MSYS_NO_PATHCONV=1 taskkill /F /IM procdump64.exe > /dev/null 2>&1
+            wait $watcher
+            tr -d '\000' < procdump.log | tr -d '\r' | grep -E 'Process:|Exception|Dump [0-9]|Process Exit' > procdump.txt
+            exit_line=$(grep -o 'ends with exit code: .*' test.log)
+            dumps=$(ls /c/dumps/*.dmp 2>/dev/null | wc -l)
+            if [ -n "$exit_line" ]; then
+              crashed=$((crashed + 1))
+              echo "DIAG run $runs exit=$rc dumps=$dumps $exit_line"
+              head -n 60 procdump.txt | sed 's/^/DIAG procdump: /'
+              ls -l /c/dumps | sed 's/^/DIAG files: /'
+              if [ $analysed -lt 2 ]; then
+                # The first breakpoint of the run is the place of the crash, later ones are its consequences.
+                name=$(grep -A3 'Exception: 80000003' procdump.txt | grep -oE '[^\\ ]+\.dmp' | head -n 1)
+                dump="/c/dumps/$name"
+                [ -f "$dump" ] && { analysed=$((analysed + 1)); analyse "$dump"; }
+              fi
+            elif [ $rc -ne 0 ]; then
+              failed=$((failed + 1))
+              echo "DIAG run $runs exit=$rc test failure"
+            fi
+            [ $analysed -ge 2 ] && break
+            [ $runs -eq 1 ] && head -n 60 procdump.txt | sed 's/^/DIAG first procdump: /'
+          done
+          echo "DIAG done engine=$ENGINE runs=$runs exit_crashes=$crashed test_failures=$failed"
+          exit 0
+  symbols-engine:
+    runs-on: windows-latest
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Build the editor with a PDB
+        run: |
+          python -m pip install scons zstandard
+          python - <<'PY'
+          import json, pathlib
+          p = pathlib.Path("engine/engine.json")
+          c = json.loads(p.read_text(encoding="utf-8"))
+          c["build"]["sconsFlags"]["all"].append("debug_symbols=yes")
+          p.write_text(json.dumps(c, indent=2), encoding="utf-8")
+          PY
+          python tools/engine/build.py fetch
+          python tools/engine/build.py editor
+          mkdir symbols
+          cp engine/src/godot/bin/godot.windows.editor.double.x86_64.mono*.exe engine/src/godot/bin/*.pdb symbols/
+          ls -l symbols
+      - uses: actions/upload-artifact@v4
+        with:
+          name: editor-symbols
+          path: symbols
+          if-no-files-found: error
+          retention-days: 3
+  exit-crash-symbols:
+    needs: symbols-engine
+    name: symbols ${{ matrix.copy }}
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [patched]
+        copy: [a, b, c, d, e, f, g, h, i]
+    runs-on: windows-latest
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Engine
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Engine runs of branch build/godot-4.8: with the two patches, and the one before them.
+          ENGINE_RUN: ${{ matrix.engine == 'patched' && '51923265292' || '51917774754' }}
+        run: |
+          gh run download "$ENGINE_RUN" --repo "$GITHUB_REPOSITORY" -n engine-windows-editor -D engine-ci/editor
+          gh run download "$ENGINE_RUN" --repo "$GITHUB_REPOSITORY" -n engine-nupkgs -D engine-ci/nupkgs
+          python tools/engine/build.py activate --from engine-ci/nupkgs
+          ls engine-ci/editor
+      - name: Game
+        run: |
+          dotnet build game/Horyzont.Game.csproj -nologo -v:q
+          bash tools/ci/godot_import.sh "$PWD/engine-ci/editor/godot.windows.editor.double.x86_64.mono.console.exe" game > import.log 2>&1 || { tail -n 30 import.log; exit 1; }
+      - uses: actions/download-artifact@v4
+        with:
+          name: editor-symbols
+          path: symbols
+      - name: Editor with symbols
+        run: cp symbols/* engine-ci/editor/ && ls -l engine-ci/editor
+      - name: ProcDump
+        run: |
+          curl -sSfLo procdump.zip https://download.sysinternals.com/files/Procdump.zip
+          powershell -NoProfile -Command "Expand-Archive -Path procdump.zip -DestinationPath C:\\procdump -Force"
+          mkdir -p /c/dumps
+      - name: Repeat until exits are counted
+        env:
+          GODOT_BIN: ${{ github.workspace }}/engine-ci/editor/godot.windows.editor.double.x86_64.mono.console.exe
+          ENGINE: ${{ matrix.engine }}
+          SYMBOLS: "1"
+        run: |
+          set +e
+          CDB="/c/Program Files (x86)/Windows Kits/10/Debuggers/x64/cdb.exe"
+          [ -x "$CDB" ] || echo "DIAG no cdb on this runner"
+          exedir="$(cygpath -w "$PWD/engine-ci/editor")"
+
+          analyse() { # dump
+            local d="$(cygpath -w "$1")"
+            cdbq() { MSYS_NO_PATHCONV=1 "$CDB" -z "$d" -i "$exedir" -y "$exedir;srv*C:\\sym*https://msdl.microsoft.com/download/symbols" -c ".reload; $1 q" 2>&1; }
+            cdbq ".exr -1; .ecxr; .lines -e; kn 60;" > cdb.txt
+            grep -aE "ExceptionAddress|ExceptionCode|Parameter\[|^[0-9a-f]{2} " cdb.txt | head -n 70 | sed 's/^/DIAG cdb: /'
+            grep -qaE "^00 " cdb.txt || head -n 80 cdb.txt | sed 's/^/DIAG raw: /'
+            if [ -z "$SYMBOLS" ]; then
+              # Without symbols of the engine, the strings which each frame's code loads name the function:
+              # ERR_* and ZN_ASSERT pass their function, file and message as literals.
+              # RetAddr of a frame points into the next one; @rip covers the faulting frame itself.
+              { echo "rip rip @rip faulting"; grep -aE "^[0-9a-f]{2} " cdb.txt | head -n 16; } > frames.txt
+              while read -r n sp ret site; do
+                echo "DIAG frame $n $site (strings below: the code which returns to $ret)"
+                cdbq ".ecxr; ub $ret L80;" < /dev/null | grep -a "lea " | grep -oE "\([0-9a-f]{8}\`[0-9a-f]{8}\)" | tr -d '()' | sed 's/^/da /; s/$/;/' | tr '\n' ' ' > cmds.txt
+                [ -s cmds.txt ] && cdbq "$(cat cmds.txt)" < /dev/null | grep -a '"' | sed 's/^[^"]*//' | sort -u | grep -aE '[A-Za-z_]{4}' | head -n 14 | sed 's/^/DIAG str: /'
+              done < frames.txt
+            fi
+            cdbq "~*kn 14;" | grep -aE "Id:|^[0-9a-f]{2} " | head -n 160 | sed 's/^/DIAG thread: /'
           }
 
           runs=0; crashed=0; failed=0; analysed=0
