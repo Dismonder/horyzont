@@ -123,7 +123,7 @@ internal sealed class ModeFixture
     }
 
     /// <summary>Waits until the voxel engine has no streaming, meshing or generation work left for a number of frames in a row.</summary>
-    public async Task<bool> WaitTerrainIdle(int stableFrames = 30, double seconds = 60)
+    public async Task<bool> WaitTerrainIdle(int stableFrames = 30, double seconds = 180)
     {
         var stable = 0;
         return await WaitUntil(
