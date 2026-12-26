@@ -104,7 +104,7 @@ def standing(parts, on_floor=True):
 
 def use_gpu(scene):
     prefs = bpy.context.preferences.addons["cycles"].preferences
-    for kind in ("OPTIX", "CUDA"):
+    for kind in ("OPTIX", "CUDA", "HIP"):
         try:
             prefs.compute_device_type = kind
         except TypeError:

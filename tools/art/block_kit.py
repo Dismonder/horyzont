@@ -76,8 +76,9 @@ def smooth_normals(part):
 
 # ---------------------------------------------------------------- box
 
-def box(x, y, z, chamfer, mat, key, grain=None, end_mat=None, hidden=(), prio=1.0, low=()):
-    """Chamfered box from ranges. Faces are named '+x', '-x', ... ; `hidden` faces go to the dark chart, `low` to half density."""
+def box(x, y, z, chamfer, mat, key, grain=None, end_mat=None, hidden=(), prio=1.0, low=(), flush=()):
+    """Chamfered box from ranges. Faces are named '+x', '-x', ... ; `hidden` faces go to the dark chart, `low` to half density.
+    Edges against a `flush` face are not chamfered, so that a mirrored half can continue the surface."""
     lo, hi = Vector((x[0], y[0], z[0])), Vector((x[1], y[1], z[1]))
     centre, h = (lo + hi) / 2, (hi - lo) / 2
     c = min(chamfer, min(h) * 0.9)
@@ -96,7 +97,9 @@ def box(x, y, z, chamfer, mat, key, grain=None, end_mat=None, hidden=(), prio=1.
         for s1 in (-1, 1):
             for s2 in (-1, 1):
                 p, n = Vector((0, 0, 0)), Vector((0, 0, 0))
-                p[axis], p[a1], p[a2], n[axis] = sign * h[axis], s1 * (h[a1] - c), s2 * (h[a2] - c), sign
+                p[axis], n[axis] = sign * h[axis], sign
+                p[a1] = s1 * (h[a1] - (0 if label[a1, s1] in flush else c))
+                p[a2] = s2 * (h[a2] - (0 if label[a2, s2] in flush else c))
                 verts[d, s1, s2] = part.vert(centre + p, n)
 
     def chart(d, ids):
@@ -273,8 +276,10 @@ def sweep(path, section, mat, key, up=(0, 0, 1), closed=False, caps=(True, True)
                 v = 0.0
                 part.poly(ids, [(lengths[end], v), (lengths[end], v + 0.01), (lengths[end], v + 0.01), (lengths[end], v)], name,
                           material, 1.0, prio)
-        cap_name = HIDDEN if "cap" in hidden else f"{key}:cap{'0' if end == 0 else '1'}"
-        cap_material = "dark" if "cap" in hidden else (cap_mat or mat)
+        cap = "cap0" if end == 0 else "cap1"
+        covered = "cap" in hidden or cap in hidden
+        cap_name = HIDDEN if covered else f"{key}:{cap}"
+        cap_material = "dark" if covered else (cap_mat or mat)
         part.poly(outline, flat, cap_name, cap_material, 0.0, prio)
     return part
 
@@ -339,8 +344,7 @@ def lathe(centre, profile, segments, mat, key, direction=(0, 0, 1), prio=1.0, tu
 
 def rivet(position, direction, radius, mat, key, sides=6):
     h = radius * 0.6
-    return lathe(position, [(radius, -0.001), (radius * 0.9, h * 0.55), (radius * 0.5, h * 0.92), (0.0, h)], sides, mat, key,
-                 direction=direction, prio=1.0)
+    return lathe(position, [(radius, -0.001), (radius * 0.75, h * 0.75), (0.0, h)], sides, mat, key, direction=direction)
 
 
 def bolt(position, direction, radius, mat, key):
@@ -351,8 +355,9 @@ def bolt(position, direction, radius, mat, key):
 
 # ---------------------------------------------------------------- cloth
 
-def sheet(nu, nv, surface, thickness, mat, key, prio=1.0, under="dark"):
-    """A thick cloth over surface(s, t), s and t in 0..1. Both sides and the rim are closed."""
+def sheet(nu, nv, surface, thickness, mat, key, prio=1.0, under="dark", flip=False, seam=False):
+    """A thick cloth over surface(s, t), s and t in 0..1. Both sides and the rim are closed; `seam` leaves the edge s=1 to
+    the other half, which is built with `flip` (its s runs the other way)."""
     top = [[Vector(surface(i / nu, j / nv)) for i in range(nu + 1)] for j in range(nv + 1)]
     us = [0.0]
     for i in range(nu):
@@ -362,9 +367,10 @@ def sheet(nu, nv, surface, thickness, mat, key, prio=1.0, under="dark"):
         vs.append(vs[-1] + (top[j + 1][nu // 2] - top[j][nu // 2]).length)
 
     def normal(i, j):
-        du = top[j][min(i + 1, nu)] - top[j][max(i - 1, 0)]
-        dv = top[min(j + 1, nv)][i] - top[max(j - 1, 0)][i]
-        n = du.cross(dv)
+        s, t = i / nu, j / nv
+        du = Vector(surface(s + 0.01 if seam else min(s + 0.01, 1.0), t)) - Vector(surface(max(s - 0.01, 0.0), t))
+        dv = Vector(surface(s, min(t + 0.01, 1.0))) - Vector(surface(s, max(t - 0.01, 0.0)))
+        n = du.cross(dv) * (-1 if flip else 1)
         return n.normalized() if n.length > 1e-9 else Vector((0, 0, 1))
 
     norms = [[normal(i, j) for i in range(nu + 1)] for j in range(nv + 1)]
@@ -383,6 +389,8 @@ def sheet(nu, nv, surface, thickness, mat, key, prio=1.0, under="dark"):
     for k, (i, j) in enumerate(ring):
         i2, j2 = ring[(k + 1) % len(ring)]
         step = (top[j2][i2] - top[j][i]).length
+        if seam and i == nu and i2 == nu:
+            continue
         inward = top[min(max(j, 1), nv - 1)][min(max(i, 1), nu - 1)]
         out = (top[j][i] - inward).normalized()
         out2 = (top[j2][i2] - top[min(max(j2, 1), nv - 1)][min(max(i2, 1), nu - 1)]).normalized()
@@ -392,8 +400,14 @@ def sheet(nu, nv, surface, thickness, mat, key, prio=1.0, under="dark"):
     return part
 
 
-def rounded_box(x, y, z, radius, steps, mat, key, prio=1.0, hidden=()):
-    """Soft box (mattress): a cube surface pushed onto rounded corners, smooth shaded."""
+def mirrored_sheet(nu, nv, surface, thickness, mat, key, prio=1.0, under="dark"):
+    """A cloth in two halves that share their texels: twice the density for the same atlas area."""
+    return [sheet(nu // 2, nv, lambda s, t: surface(s / 2, t), thickness, mat, key, prio, under, seam=True),
+            sheet(nu // 2, nv, lambda s, t: surface(1 - s / 2, t), thickness, mat, key, prio, under, flip=True, seam=True)]
+
+
+def rounded_box(x, y, z, radius, steps, mat, key, prio=1.0, hidden=(), low=()):
+    """Soft box (mattress): a cube surface pushed onto rounded corners, smooth shaded. Opposite sides share a chart."""
     lo, hi = Vector((x[0], y[0], z[0])), Vector((x[1], y[1], z[1]))
     centre, h = (lo + hi) / 2, (hi - lo) / 2
     r = min(radius, min(h) * 0.95)
@@ -407,7 +421,7 @@ def rounded_box(x, y, z, radius, steps, mat, key, prio=1.0, hidden=()):
 
             def samples(a):
                 edge = [h[a] - r + r * i / steps for i in range(steps + 1)]
-                mid = [-(h[a] - r) + 2 * (h[a] - r) * i / 4 for i in range(5)]
+                mid = [-(h[a] - r) + (h[a] - r) * i for i in range(3)]
                 return sorted({round(v, 6) for v in [-e for e in edge] + mid + edge})
 
             s1, s2 = samples(a1), samples(a2)
@@ -421,11 +435,12 @@ def rounded_box(x, y, z, radius, steps, mat, key, prio=1.0, hidden=()):
                     n = (p - inner).normalized()
                     row.append((part.vert(centre + inner + n * r, n), (v1 + h[a1], v2 + h[a2])))
                 grid.append(row)
-            chart, material = (HIDDEN, "dark") if name in hidden else (f"{key}:{name}", mat)
+            chart, material = (HIDDEN, "dark") if name in hidden else (f"{key}:{'xyz'[axis]}", mat)
+            density = prio * (0.7 if name in low else 1.0)
             for j in range(len(s2) - 1):
                 for i in range(len(s1) - 1):
                     quad = [grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]]
-                    part.poly([q[0] for q in quad], [q[1] for q in quad], chart, material, 0.0, prio)
+                    part.poly([q[0] for q in quad], [q[1] for q in quad], chart, material, 0.0, density)
     return part
 
 
