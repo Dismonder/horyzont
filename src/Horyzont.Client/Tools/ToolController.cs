@@ -104,6 +104,13 @@ public sealed class ToolController
 
                 return;
             }
+
+            if (props.HasTarget && !secondary)
+            {
+                // The press would hit the prop, so no dig sphere is drawn behind it.
+                Preview = default;
+                return;
+            }
         }
 
         if (Settings.Tool == ToolKind.None)

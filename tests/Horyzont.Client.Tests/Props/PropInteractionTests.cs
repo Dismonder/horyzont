@@ -114,6 +114,23 @@ public sealed class PropInteractionTests
     }
 
     [Fact]
+    public void AimedProp_NoDigSphereBehindIt()
+    {
+        var rig = new PropRig();
+        rig.Held.ToolTier = 1;
+        var aim = rig.AimAt(rig.Add(PropKindV1.Rock, 2.5f), 0.3f);
+
+        rig.Controller.Update(Input(), aim, 0);
+
+        Assert.NotNull(rig.Interaction.Prompt);
+        Assert.Equal(ToolPreviewKind.None, rig.Controller.Preview.Kind);
+
+        // Filling stays possible over a prop, so it keeps its preview.
+        rig.Controller.Update(new ToolInputFrame(false, false, false, true, null, 0, 0, 0, 0, 0), aim, 1);
+        Assert.Equal(ToolPreviewKind.Sphere, rig.Controller.Preview.Kind);
+    }
+
+    [Fact]
     public void LocalProgress_CountsHits_ResetsOnHarvest()
     {
         var rig = new PropRig();
