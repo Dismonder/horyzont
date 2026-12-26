@@ -71,7 +71,8 @@ jobs:
           global-json-file: global.json
 
       - name: Install SCons
-        run: python -m pip install scons
+        # Godot 4.8 compresses the GDExtension interface dump at build time and needs zstandard.
+        run: python -m pip install scons zstandard
 
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'
