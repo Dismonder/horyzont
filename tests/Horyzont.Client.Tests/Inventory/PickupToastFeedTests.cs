@@ -95,6 +95,20 @@ public sealed class PickupToastFeedTests
     }
 
     [Fact]
+    public void RefusedHarvest_WarnsAtOnce_AndRepeatsKeepOneWarning()
+    {
+        var feed = new PickupToastFeed();
+        feed.OnOwnedCountChanged(_stone, 1, 1000); // a pickup just before must not hide it, unlike after a dig
+
+        feed.OnHarvestRefused(1000);
+        feed.OnHarvestRefused(1250);
+        feed.OnHarvestRefused(1500);
+
+        var warning = Assert.Single(feed.Active, t => t.Kind == PickupToastKind.InventoryFull);
+        Assert.Equal(1500 + PickupToastFeed.LifetimeMs, warning.ExpiresMs);
+    }
+
+    [Fact]
     public void Update_SteadyState_DoesNotAllocate()
     {
         var feed = new PickupToastFeed();

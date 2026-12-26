@@ -20,6 +20,8 @@ namespace Horyzont.Testing;
 /// </summary>
 public sealed class FakeTerrainService(float surfaceRadius = 4000f, float voxelSizeMeters = 1f) : ITerrainService
 {
+    private const float RaycastStepMeters = 0.05f;
+
     private readonly Dictionary<TerrainBlockKey, byte[]> _blocks = [];
     private readonly List<TerrainBlockKey> _keys = [];
 
@@ -58,8 +60,38 @@ public sealed class FakeTerrainService(float surfaceRadius = 4000f, float voxelS
     /// <summary>Result of <see cref="MeasureSphere"/>; null makes it return false (nothing measurable).</summary>
     public MeasuredSphere? MeasureResult { get; set; }
 
+    /// <summary>
+    /// When set, <see cref="Raycast"/> walks along the ray in steps of 5 cm and stops at the first point this calls solid, instead of testing the
+    /// sphere (ledges and ridges).
+    /// </summary>
+    public Func<Vector3, bool>? RaycastModel { get; set; }
+
+    /// <summary>Number of <see cref="Raycast"/> calls.</summary>
+    public int RaycastCalls { get; private set; }
+
     /// <summary>Number of <see cref="MeasureSphere"/> calls.</summary>
     public int MeasureCalls { get; private set; }
+
+    /// <summary>
+    /// Radius of the generated surface (a flat sphere around the planet centre) that <see cref="TrySampleGeneratedSurface"/> reports; null
+    /// makes it return false (no surface), so the props of a planet do not exist (K6-31 D6).
+    /// </summary>
+    public float? GeneratedSurfaceRadius { get; set; }
+
+    /// <summary>Number of <see cref="TrySampleGeneratedSurface"/> calls.</summary>
+    public int GeneratedSurfaceCalls { get; private set; }
+
+    /// <summary>The generated surface radius in a direction (K6-31 D6): <see cref="GeneratedSurfaceRadius"/> when it is set.</summary>
+    /// <param name="planet">The planet.</param>
+    /// <param name="direction">Unit direction from the planet centre.</param>
+    /// <param name="radius">The radius when the surface is known.</param>
+    /// <returns>True when <see cref="GeneratedSurfaceRadius"/> is set.</returns>
+    public bool TrySampleGeneratedSurface(PlanetId planet, Vector3 direction, out float radius)
+    {
+        GeneratedSurfaceCalls++;
+        radius = GeneratedSurfaceRadius ?? 0f;
+        return GeneratedSurfaceRadius is not null;
+    }
 
     public bool MeasureSphere(PlanetId planet, Vector3 center, float radius, Span<int> solidVoxelsByMaterial, out int airVoxels)
     {
@@ -147,7 +179,23 @@ public sealed class FakeTerrainService(float surfaceRadius = 4000f, float voxelS
 
     public bool Raycast(PlanetId planet, Vector3 origin, Vector3 direction, float maxDistance, out TerrainHit hit)
     {
+        RaycastCalls++;
         hit = default;
+        if (RaycastModel is { } model)
+        {
+            for (var walked = 0f; walked <= maxDistance; walked += RaycastStepMeters)
+            {
+                var point = origin + (direction * walked);
+                if (model(point))
+                {
+                    hit = new TerrainHit(point, TerrainMath.UpAt(point), walked);
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         var r = SurfaceRadius;
         var c = origin.LengthSquared() - (r * r);
         if (c <= 0)

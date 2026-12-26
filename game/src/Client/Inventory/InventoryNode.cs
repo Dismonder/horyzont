@@ -60,6 +60,9 @@ public sealed partial class InventoryNode : Node, IClientSessionListener
     /// <summary>Gets the visuals of the items.</summary>
     public ItemVisuals Visuals { get; private set; } = null!;
 
+    /// <summary>Gets the survival content the node was given (item definitions, yields, props); null before <c>Initialize</c>.</summary>
+    public SurvivalContent? Content => _content;
+
     /// <summary>Gets the tool that each item selects.</summary>
     public ItemToolMap ToolMap { get; private set; } = ItemToolMap.Default;
 
@@ -333,6 +336,9 @@ public sealed partial class InventoryNode : Node, IClientSessionListener
 
     /// <summary>Reports that the server accepted a dig of the terrain tool (for the "Inventory full" toast).</summary>
     public void OnDigAccepted() => Feed.OnDigAccepted(Clock(), !Inventory.HasRoomForResources());
+
+    /// <summary>Reports that the server refused a harvest for lack of room (for the "Inventory full" toast).</summary>
+    public void OnHarvestRefused() => Feed.OnHarvestRefused(Clock());
 
     /// <inheritdoc />
     public void OnIntentReply(IntentReply reply) => Refresh();

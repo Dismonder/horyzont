@@ -4,8 +4,9 @@ namespace Horyzont.Client.Inventory;
 
 /// <summary>
 /// Turns the changes of the owned item counts into toasts (decisions D11 and D19): gains of one type within 1.5 s add up into one toast
-/// ("+12 Stone") that stays 3 s, and an accepted dig that gave nothing while the inventory is full shows "Inventory full". Moving items
-/// between the bag and the hotbar changes two containers one after the other; a loss and a gain of the same type in the same poll cancel out.
+/// ("+12 Stone") that stays 3 s, and an accepted dig that gave nothing while the inventory is full shows "Inventory full", as does a
+/// refused harvest. Moving items between the bag and the hotbar changes two containers one after the other; a loss and a gain of the
+/// same type in the same poll cancel out.
 /// </summary>
 public sealed class PickupToastFeed
 {
@@ -88,6 +89,10 @@ public sealed class PickupToastFeed
         _digFull = inventoryFull;
         _digAtMs = nowMs;
     }
+
+    /// <summary>The server refused a harvest because its yield does not fit (K6-31 D11): warns at once; repeats keep the one warning.</summary>
+    /// <param name="nowMs">The current time in milliseconds.</param>
+    public void OnHarvestRefused(long nowMs) => ShowWarning(nowMs);
 
     /// <summary>Resolves the pending dig and removes expired toasts; call once per frame.</summary>
     /// <param name="nowMs">Current time in milliseconds.</param>

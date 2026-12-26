@@ -406,6 +406,7 @@ public sealed partial class GameComposition
         composition.ConfigurePlanets();
         composition.ConfigureReplication();
         composition.ConfigureTerrainReplication();
+        composition.ConfigureProps();
         composition.ConfigureMotion();
         composition.ConfigureNavigation();
         composition.ConfigurePlatform();
@@ -438,6 +439,7 @@ public sealed partial class GameComposition
     partial void ConfigurePlanets();
     partial void ConfigureReplication();
     partial void ConfigureTerrainReplication();
+    partial void ConfigureProps();
     partial void ConfigureMotion();
     partial void ConfigureNavigation();
     partial void ConfigurePlatform();
@@ -515,12 +517,14 @@ public sealed partial class GameComposition
         tools.Inventory = inventory;
         tools.BlockEntities = new SharedBlockEntities(() => server.State); // the world is shared with the server: its block states are read directly
         tools.DigAccepted += inventory.OnDigAccepted;
+        tools.HarvestRefused += inventory.OnHarvestRefused;
         if (env.Render)
         {
             tools.AddChild(new TerrainToolPreview(tools));
             tools.AddChild(new BlockGhostPreview(tools));
             tools.AddChild(new ToolHud(tools));
             tools.AddChild(new BlockPromptHud(tools));
+            tools.AddChild(new Horyzont.Game.Client.Props.PropPromptHud(tools));
         }
 
         if (demo)

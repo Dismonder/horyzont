@@ -29,6 +29,7 @@ public sealed class ToolController
     private readonly IntentPacer _pacer;
     private readonly ToolPreviewBuilder _previews;
     private ToolTarget _target;
+    private bool _pressOnProp;
 
     /// <summary>Initializes a new instance of the <see cref="ToolController"/> class.</summary>
     /// <param name="rules">Game rules (the defaults of the same build as the server).</param>
@@ -56,6 +57,9 @@ public sealed class ToolController
             BlockOrientation.Identity);
     }
 
+    /// <summary>Gets or sets the hitting of props with the hand and the multitool (K6-31); null leaves the press to the terrain tool.</summary>
+    public Props.PropInteraction? Props { get; set; }
+
     /// <summary>Gets the current tool and its parameters.</summary>
     public ToolSettings Settings { get; private set; }
 
@@ -79,8 +83,46 @@ public sealed class ToolController
         WaitingForServer = false;
         if (!IsUsable(aim))
         {
+            Props?.Clear();
             Preview = default;
             return;
+        }
+
+        var primary = input.PrimaryPressed || input.PrimaryHeld;
+        var secondary = input.SecondaryPressed || input.SecondaryHeld;
+        if (!primary)
+        {
+            _pressOnProp = false;
+        }
+
+        if (Props is { } props)
+        {
+            // K6-31: the hand and the multitool hit the prop under the crosshair instead of digging under it; too weak a tool sends nothing.
+            props.Observe(aim, _world, Settings.Tool, clientTick);
+            if (input.PrimaryPressed)
+            {
+                // Holding on after the harvest must not dig: the press that started on a prop belongs to it until released.
+                _pressOnProp = props.HasTarget;
+            }
+
+            if (props.HasTarget && primary)
+            {
+                Preview = default;
+                if (props.CanHit && Begin(PaceClass.Prop, !input.PrimaryPressed, clientTick))
+                {
+                    Send(props.CreateHit(), clientTick);
+                    props.NoteHit(clientTick);
+                }
+
+                return;
+            }
+
+            if (props.HasTarget && !secondary)
+            {
+                // The press would hit the prop, so no dig sphere is drawn behind it.
+                Preview = default;
+                return;
+            }
         }
 
         if (Settings.Tool == ToolKind.None)
@@ -89,12 +131,10 @@ public sealed class ToolController
             return;
         }
 
-        var primary = input.PrimaryPressed || input.PrimaryHeld;
-        var secondary = input.SecondaryPressed || input.SecondaryHeld;
         if (Settings.Tool == ToolKind.TerrainManipulator)
         {
             Preview = _previews.ForTerrainTool(aim, Settings, fill: secondary && !primary);
-            if (Preview.Kind == ToolPreviewKind.Sphere && (primary || secondary))
+            if (Preview.Kind == ToolPreviewKind.Sphere && (primary || secondary) && !_pressOnProp)
             {
                 var repeat = primary ? !input.PrimaryPressed : !input.SecondaryPressed;
                 if (Begin(PaceClass.Terrain, repeat, clientTick))
@@ -134,6 +174,7 @@ public sealed class ToolController
     {
         _pending.Tick(clientTick);
         WaitingForServer = false;
+        Props?.Clear();
         Preview = default;
     }
 

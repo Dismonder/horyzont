@@ -85,7 +85,10 @@ public enum RejectReason : byte
 
     /// <summary>The ship is not parked (return to the static mode, refuelling); K5-24.</summary>
     ShipNotParked = 39,
-    /// <summary>No slot of the target can take any of the items (K6-29).</summary>
+    /// <summary>
+    /// No slot of the target can take any of the items (K6-29). For <see cref="PropHitIntent"/> (K6-31 D11): the last hit is refused when any
+    /// item of the yield does not fit whole; the prop stays.
+    /// </summary>
     InventoryFull = 40,
 
     /// <summary>The source holds fewer items than the intent moves, drops or the action costs (K6-29).</summary>
@@ -96,6 +99,9 @@ public enum RejectReason : byte
 
     /// <summary>The container is not accessible to the player (K6-29).</summary>
     ContainerLocked = 43,
+
+    /// <summary>The tool is too weak for the prop or the terrain material the player works on (K6-31).</summary>
+    ToolTierTooLow = 53,
 
     /// <summary>The block or its container belongs to another player: a private chest, the bed of another player (K6-30).</summary>
     NotOwner = 54,

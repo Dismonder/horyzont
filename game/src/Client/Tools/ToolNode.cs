@@ -2,9 +2,12 @@ using Godot;
 
 using Horyzont.Client;
 using Horyzont.Client.Blocks;
+using Horyzont.Client.Props;
 using Horyzont.Client.Session;
 using Horyzont.Client.Ships;
 using Horyzont.Client.Tools;
+using Horyzont.Core.Content;
+using Horyzont.Core.Ids;
 using Horyzont.Core.Intents;
 using Horyzont.Core.Operations;
 using Horyzont.Core.Protocol;
@@ -61,6 +64,9 @@ public sealed partial class ToolNode : Node, IClientSessionListener
     /// <summary>Raised on the main thread when the server accepted a dig (the terrain tool in removal mode); the inventory warns when the yield did not fit.</summary>
     public event Action? DigAccepted;
 
+    /// <summary>Raised on the main thread when the server refused to harvest a prop because its yield does not fit (K6-31 D11).</summary>
+    public event Action? HarvestRefused;
+
     /// <summary>Gets or sets the inventory whose selected hotbar slot decides the tool and whose open screen blocks the input; null without one.</summary>
     public InventoryNode? Inventory { get; set; }
 
@@ -104,6 +110,22 @@ public sealed partial class ToolNode : Node, IClientSessionListener
     /// <summary>Gets the result of the latest press of the interaction key.</summary>
     public BlockInteractionResult? LastBlockInteraction { get; private set; }
 
+    /// <summary>
+    /// Gets or sets the harvested props the prop interaction (K6-31) reads: the replicated map of a remote client, the world state itself in
+    /// a process that runs the server. Set with <see cref="PropSource"/>, <see cref="PropContent"/> and <see cref="Inventory"/> before the
+    /// server hello; without any of them the hand and the multitool dig as before.
+    /// </summary>
+    public IPropStateView? PropStates { get; set; }
+
+    /// <summary>Gets or sets where the props around the eye come from (the drawing of the props: what the player sees is what can be hit).</summary>
+    public IPropSource? PropSource { get; set; }
+
+    /// <summary>Gets or sets the survival content whose props the interaction counts hits with; without props in it the interaction is off (D21).</summary>
+    public SurvivalContent? PropContent { get; set; }
+
+    /// <summary>Gets the prop interaction (K6-31 D19: the hand and the multitool hit props); null while there is no controller or a part is missing.</summary>
+    public PropInteraction? Props => Controller?.Props;
+
     /// <summary>Gets the block palette of the server hello; null before it.</summary>
     public BlockPalette? Blocks { get; private set; }
 
@@ -111,7 +133,7 @@ public sealed partial class ToolNode : Node, IClientSessionListener
     public MaterialPalette? Materials { get; private set; }
 
     /// <summary>Gets the planet of the local player (the frame of <see cref="Preview"/>).</summary>
-    public Horyzont.Core.Ids.PlanetId Planet => _player?.Planet ?? default;
+    public PlanetId Planet => _player?.Planet ?? default;
 
     /// <summary>Gets the space of the planet frame of <see cref="Preview"/> (through the planet node, K5-20).</summary>
     public PlanetSpace Space => FrameNodes.PlanetSpaceOf(Planet);
@@ -218,6 +240,9 @@ public sealed partial class ToolNode : Node, IClientSessionListener
         Controller = new ToolController(
             _rules, _view, new RecordingSender(new SessionIntentSender(_client!.Session), _sent), Pending, Blocks, Materials,
             _loggers!.CreateLogger<ToolController>());
+        Controller.Props = Inventory is { } held && PropStates is { } propStates && PropSource is { } propSource && PropContent is { Props.Count: > 0 } propContent
+            ? new PropInteraction(new PropPicker(propSource, propStates), propStates, propContent, new HotbarHeldTool(held.Inventory, held.Selection), _rules)
+            : null;
         _ship = new ShipModeSwitch(_view, new SessionIntentSender(_client.Session), Pending, content, _rules);
         _interaction = Inventory is { Chests: { } chests } && BlockEntities is { } entities
             ? new BlockInteraction(_view, new SessionIntentSender(_client.Session), Pending, content, entities, chests, hello.YourPlayer, _rules)
@@ -246,6 +271,11 @@ public sealed partial class ToolNode : Node, IClientSessionListener
         if (known && outcome == PendingIntentOutcome.Accepted && intent is TerrainToolIntent { Mode: TerrainEditMode.Remove })
         {
             DigAccepted?.Invoke();
+        }
+
+        if (known && intent is PropHitIntent hit && Props?.OnReply(hit, reply.Reason) == true)
+        {
+            HarvestRefused?.Invoke();
         }
 
         LastReply = reply;
