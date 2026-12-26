@@ -289,12 +289,26 @@ public class ChestUiTests
 
         AssertThat(await rig.Fixture.WaitUntil(() => rig.Tools.Interaction!.Prompt?.Kind == BlockPromptKind.OpenChest)).IsTrue();
 
+        // Aiming at the chest: no dig sphere, no "something is in the way" beside its prompt, the material by its translated name.
+        AssertThat(await rig.Fixture.WaitUntil(() => rig.Tools.Preview.Kind == ToolPreviewKind.None)).IsTrue();
+        await scene.WaitFrames(2);
+        var hud = rig.Tools.GetNode<ToolHud>("ToolHud");
+        var parts = hud.GetChildren().OfType<Label>().ToArray(); // the text and the crosshair
+        AssertThat(parts.Length).IsEqual(2);
+        AssertThat(parts.All(part => part.Visible)).IsTrue();
+        AssertThat(hud.Text).NotContains(hud.Tr(ToolHud.RejectKey(RejectReason.NoLineOfSight)));
+        AssertThat(hud.Text).NotContains("core:stone");
+
         rig.Script.Press(new ToolInputFrame(false, false, false, false, null, 0, 0, 0, 0, 0, false, BlockInteract: true));
         AssertThat(await rig.Fixture.WaitUntil(() => inventory.Chests.IsOpen && inventory.IsOpen)).IsTrue();
         AssertThat(inventory.Chests.OpenContainer!.Size).IsEqual(20);
+        await scene.WaitFrames(2);
+        AssertThat(parts.Any(part => part.Visible)).IsFalse();
 
         inventory.Close();
         AssertThat(inventory.Chests.IsOpen).IsFalse();
+        await scene.WaitFrames(2);
+        AssertThat(parts.All(part => part.Visible)).IsTrue();
     }
 
     [TestCase(Timeout = 60000)]
