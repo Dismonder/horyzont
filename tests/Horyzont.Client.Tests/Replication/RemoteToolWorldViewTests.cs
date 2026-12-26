@@ -5,6 +5,7 @@ using Horyzont.Client.Tools;
 using Horyzont.Core.Checkpoints;
 using Horyzont.Core.Ids;
 using Horyzont.Core.Protocol.Messages;
+using Horyzont.Core.World.Blocks;
 using Horyzont.Core.World.Constructs;
 using Horyzont.Testing;
 
@@ -24,7 +25,9 @@ public sealed class RemoteToolWorldViewTests
         var hello = new ServerHello(world.Id, world.CurrentTick, 60, _self, new EntityId(1), world.Planets.All, [], []);
         var constructs = new ConstructMirror(new FakeTimeProvider());
         var entities = new EntityMirror();
-        return (new RemoteToolWorldView(hello, NoRemoteTerrain.Instance, constructs, entities), constructs, entities);
+        var content = BlockContentTable.Create(
+            [new RegistryEntry(FunctionalBlocks.DoorType, FunctionalBlocks.DoorKey)], FunctionalBlocks.DefinitionsFor());
+        return (new RemoteToolWorldView(hello, NoRemoteTerrain.Instance, content, constructs, entities), constructs, entities);
     }
 
     private static uint[] Blocks(params CellPos[] cells)
@@ -35,6 +38,14 @@ public sealed class RemoteToolWorldViewTests
             blocks[cell.LocalIndex] = BlockState.Create(1, 0).Packed;
         }
 
+        return blocks;
+    }
+
+    /// <summary><see cref="Blocks"/> with an open door (panel on the -X wall of its cell) in <paramref name="door"/>.</summary>
+    private static uint[] BlocksWithOpenDoor(CellPos door, params CellPos[] cells)
+    {
+        var blocks = Blocks(cells);
+        blocks[door.LocalIndex] = BlockState.Create(FunctionalBlocks.DoorType, 0, 0, 1).Packed;
         return blocks;
     }
 
@@ -82,12 +93,29 @@ public sealed class RemoteToolWorldViewTests
     }
 
     [Fact]
+    public void RaycastConstructs_OpenDoorInTheMirror_PassesBesideThePanelAndHitsIt()
+    {
+        var (view, constructs, _) = Create();
+        var header = new ConstructHeaderRecord(_construct, FrameRef.Of(_planet), 0, ConstructMode.Static,
+            new Vector3(0, 100, 0), Quaternion.Identity, 3);
+        var door = new CellPos(0, 0, 0);
+        Assert.True(constructs.Apply(new ConstructState(header, 0, 1,
+            [new(new(_construct, default), BlocksWithOpenDoor(door, new CellPos(0, 0, 1)))])));
+
+        Assert.True(view.RaycastConstructs(_planet, new Vector3(0.5f, 100.5f, -5), Vector3.UnitZ, 20, out var beside));
+        Assert.Equal(new CellPos(0, 0, 1), beside.Cell);
+        Assert.True(view.RaycastConstructs(_planet, new Vector3(0.05f, 100.5f, -5), Vector3.UnitZ, 20, out var panel));
+        Assert.Equal(door, panel.Cell);
+    }
+
+    [Fact]
     public void RemoteToolWorldView_WarmedUp10000Queries_AllocatesZeroBytes()
     {
         var (view, constructs, entities) = Create();
         var header = new ConstructHeaderRecord(_construct, FrameRef.Of(_planet), 0, ConstructMode.Static,
             new Vector3(0, 100, 0), Quaternion.Identity, 3);
-        constructs.Apply(new ConstructState(header, 0, 1, [new(new(_construct, default), Blocks(new CellPos(0, 0, 0), new CellPos(1, 0, 0)))]));
+        constructs.Apply(new ConstructState(header, 0, 1,
+            [new(new(_construct, default), BlocksWithOpenDoor(new CellPos(0, 0, 2), new CellPos(0, 0, 0), new CellPos(1, 0, 0)))]));
         entities.Apply(new EntitySpawn(new EntityId(2), EntityKind.Player, 0, new PlayerId(2), new SnapshotFrame(FrameRef.Of(_planet), 0),
             new EntityState(new EntityId(2), (EntityStateFields)15, 0, 0, Vector3.One, Quaternion.Identity, Vector3.Zero, 0), []));
         var feet = new Vector3[4];
@@ -95,6 +123,8 @@ public sealed class RemoteToolWorldViewTests
         void Query()
         {
             view.RaycastConstructs(_planet, new Vector3(-5, 100.5f, 0.5f), Vector3.UnitX, 20, out _);
+            view.RaycastConstructs(_planet, new Vector3(-5, 100.5f, 2.5f), Vector3.UnitX, 20, out _); // the panel
+            view.RaycastConstructs(_planet, new Vector3(0.5f, 100.5f, 8), -Vector3.UnitZ, 20, out _); // beside it
             view.OverlapsConstruct(_planet, new Vector3(0.5f, 100.5f, 0.5f), Quaternion.Identity, null);
             view.TryGetConstructPose(_construct, out _, out _);
             view.TryGetConstruct(_construct, out _);

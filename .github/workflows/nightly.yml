@@ -74,7 +74,9 @@ jobs:
 
       - name: Download engine from the last successful engine.yml run on main
         run: |
-          run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow engine.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          # Runs of this repository only: a fork's branch can also be called main, and its engine must not run here.
+          run_id=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/engine.yml/runs" -f branch=main -f status=success \
+            --jq '[.workflow_runs[] | select(.head_repository.full_name == env.GITHUB_REPOSITORY)][0].id // empty')
           if [ -z "$run_id" ]; then
             echo "::error::No successful engine.yml run on main."
             exit 1
@@ -165,7 +167,9 @@ jobs:
 
       - name: Download the Linux editor from the last successful engine.yml run on main
         run: |
-          run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow engine.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          # Runs of this repository only: a fork's branch can also be called main, and its engine must not run here.
+          run_id=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/engine.yml/runs" -f branch=main -f status=success \
+            --jq '[.workflow_runs[] | select(.head_repository.full_name == env.GITHUB_REPOSITORY)][0].id // empty')
           if [ -z "$run_id" ]; then
             echo "::error::No successful engine.yml run on main."
             exit 1

@@ -94,14 +94,28 @@ public sealed partial class ToolHud : CanvasLayer
     /// <inheritdoc />
     public override void _Process(double delta)
     {
-        if (_label is null || _tools.Controller is not { } controller)
+        if (_label is null)
+        {
+            return;
+        }
+
+        // An open inventory or chest window covers the lower left: nothing of this HUD shows through it. The nodes are hidden, not
+        // the layer, so that whoever hides the whole layer stays in charge of it.
+        _label.Visible = _crosshair!.Visible = _tools.Inventory?.IsOpen != true;
+        if (_tools.Controller is not { } controller)
         {
             return;
         }
 
         var settings = controller.Settings;
         var preview = controller.Preview;
-        var hint = preview.Kind != ToolPreviewKind.None ? preview.Hint : RejectReason.None;
+        // A block under the crosshair draws no sphere, so the hint says why the tool does nothing - unless that block has its own prompt.
+        var hint = preview.Kind != ToolPreviewKind.None || preview.Hint == RejectReason.NoLineOfSight ? preview.Hint : RejectReason.None;
+        if (hint == RejectReason.NoLineOfSight && _tools.Interaction?.Prompt is not null)
+        {
+            hint = RejectReason.None;
+        }
+
         var waiting = controller.WaitingForServer;
         var refusal = _tools.Pending?.LastRejection ?? RejectReason.None;
         var ship = _tools.Ship?.Aimed;
@@ -134,7 +148,8 @@ public sealed partial class ToolHud : CanvasLayer
         {
             _text.Append(T("TOOL_TERRAIN")).Append("   ").Append(T("TOOL_RADIUS")).Append(' ')
                 .Append(settings.Radius.ToString("F2", CultureInfo.InvariantCulture)).Append(" m   ").Append(T("TOOL_MATERIAL")).Append(' ')
-                .Append(MaterialName(settings.FillMaterial)).Append('\n').Append(T("TOOL_HINT_TERRAIN"));
+                // The translated item name of the stock line; the raw key only for a material that yields no item.
+                .Append(stockCount >= 0 ? stockName : MaterialName(settings.FillMaterial)).Append('\n').Append(T("TOOL_HINT_TERRAIN"));
             if (stockCount >= 0)
             {
                 _text.Append('\n').Append(T("TOOL_STOCK")).Append(": ").Append(stockName).Append(' ').Append(stockCount.ToString(CultureInfo.InvariantCulture));
