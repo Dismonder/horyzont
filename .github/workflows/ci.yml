@@ -55,16 +55,24 @@ jobs:
       - name: Self-test of the frame difference tool (K5-22)
         run: python -I tools/space/frame_diff.py --self-test
 
-  game:
+  game-part:
     # Needs the engine from engine.yml (the PR branch's own build, else main): build-and-test above has no engine packages.
-    name: game (${{ matrix.os }})
+    # Three machines of about equal length. "rest" takes every suite the others do not name, so a new test area is never skipped.
+    name: game part ${{ matrix.part }}
     strategy:
       fail-fast: false
       matrix:
+        os: [windows-latest]
+        editor-artifact: [engine-windows-editor]
+        editor: [godot.windows.editor.double.x86_64.mono.console.exe]
+        part: [character, space, rest]
         include:
-          - os: windows-latest
-            editor-artifact: engine-windows-editor
-            editor: godot.windows.editor.double.x86_64.mono.console.exe
+          - part: character
+            filter: FullyQualifiedName~Horyzont.Game.Tests.Character.
+          - part: space
+            filter: FullyQualifiedName~Horyzont.Game.Tests.Space.|FullyQualifiedName~Horyzont.Game.Tests.Frames.|FullyQualifiedName~Horyzont.Game.Tests.Ships.
+          - part: rest
+            filter: FullyQualifiedName!~Horyzont.Game.Tests.Character.&FullyQualifiedName!~Horyzont.Game.Tests.Space.&FullyQualifiedName!~Horyzont.Game.Tests.Frames.&FullyQualifiedName!~Horyzont.Game.Tests.Ships.
           # Linux CI off until a free Linux runner exists (owner decision 2026-10-09, self-hosted Windows only).
           # - os: ubuntu-latest
           #   editor-artifact: engine-linux-editor
@@ -146,6 +154,7 @@ jobs:
         run: dotnet build game/Horyzont.Game.csproj -nologo
 
       - name: Format game
+        if: matrix.part == 'rest'
         run: dotnet format game/Horyzont.Game.csproj --verify-no-changes --no-restore
 
       - name: Boot smoke
@@ -159,10 +168,12 @@ jobs:
       - name: Engine tests (gdUnit4Net, K2-08)
         env:
           GODOT_BIN: ${{ github.workspace }}/engine-ci/editor/${{ matrix.editor }}
-        run: dotnet test game/Horyzont.Game.csproj --settings game/.runsettings --logger "trx;LogFileName=engine-tests.trx" --results-directory game/TestResults
+          TEST_FILTER: ${{ matrix.filter }}
+        run: dotnet test game/Horyzont.Game.csproj --settings game/.runsettings --filter "$TEST_FILTER" --logger "trx;LogFileName=engine-tests.trx" --results-directory game/TestResults -- RunConfiguration.TreatNoTestsAsError=true
 
       # Engine tests (game/tests) run in the real engine without graphics. The required step is the logic tests only.
       - name: Engine tests (in-engine runner, K2-12)
+        if: matrix.part == 'rest'
         run: |
           editor=engine-ci/editor/${{ matrix.editor }}
           "$editor" --headless --path game -- --engine-tests | tee engine-tests.log
@@ -171,6 +182,7 @@ jobs:
       # The 64^3 frame-time tests (--slow) measure wall-clock time on a shared runner (Random35 max frame 41 of 50 ms locally);
       # they report, they do not block, until they were green repeatedly on both runners (K2-12 Odstepstwa).
       - name: Engine tests (in-engine runner, slow, frame-time report)
+        if: matrix.part == 'rest'
         continue-on-error: true
         run: |
           editor=engine-ci/editor/${{ matrix.editor }}
@@ -180,6 +192,7 @@ jobs:
       # Dedicated server smoke (K2-10): console commands, restart with the same state hash, signal, damaged world and backup restore.
       # The Windows runner runs the project with the editor; the exported server is checked on Linux (preset server-linux) below.
       - name: Dedicated server smoke (editor)
+        if: matrix.part == 'rest'
         run: python tools/server_smoke.py --godot engine-ci/editor/${{ matrix.editor }}
 
       # Linux CI off until a free Linux runner exists (owner decision 2026-10-09, self-hosted Windows only).
@@ -197,6 +210,7 @@ jobs:
       #     python tools/server_smoke.py --export build/server-linux/HoryzontServer.x86_64
 
       - name: Generator report
+        if: matrix.part == 'rest'
         env:
           GODOT_BIN: ${{ github.workspace }}/engine-ci/editor/${{ matrix.editor }}
         run: |
@@ -205,6 +219,7 @@ jobs:
           ls generator-report
 
       - name: Upload generator report
+        if: matrix.part == 'rest'
         uses: actions/upload-artifact@v4
         with:
           name: generator-report-${{ runner.os }}-editor
@@ -216,10 +231,25 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: engine-tests-${{ runner.os }}
+          name: engine-tests-${{ runner.os }}-${{ matrix.part }}
           path: game/TestResults/*.trx
           if-no-files-found: ignore
           retention-days: 14
+
+  game:
+    # The ruleset of main requires this exact check name.
+    name: game (windows-latest)
+    needs: game-part
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every part
+        env:
+          RESULT: ${{ needs.game-part.result }}
+        run: |
+          echo "game parts: $RESULT"
+          test "$RESULT" = success
 
   generator-consistency:
     # Linux CI off until a free Linux runner exists (owner decision 2026-10-09, self-hosted Windows only).
