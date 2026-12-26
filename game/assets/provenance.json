@@ -27,25 +27,25 @@
     "file": "audio/ambience/night.ogg",
     "source": "generated for this project from a text prompt",
     "tool": "OpenAI Codex CLI, Sound tool (audiogen:generate-audio 1.0.25)",
-    "model": "gpt-6.3-astra (session driver); the audio model behind the Sound tool is unknown",
+    "model": "OpenAI Codex (session driver), the audio model behind the Sound tool is unknown",
     "date": "2026-12-26",
-    "prompt_summary": "loop: a calm night on an alien planet: soft crickets-like insects, occasional distant gentle creature calls, quiet cool air.",
+    "prompt_summary": "Twilight by a woodland pond, a distant pair of little tree frogs exchange occasional short bubbly, tuneful chirrups with long pauses, a few soft insect trills scattered in the gaps. Dark soft spacious woodland air in the background. Delicate natural field ambience, distant perspective, all sounds subdued. No nearby crickets or running water.",
     "author": "Horyzont project",
     "license": "not decided (the repository has no LICENSE file); generated through OpenAI Codex, so the provider's terms also apply",
     "ai_share": "audio signal fully AI generated from a text prompt, no recorded or third-party samples supplied; take selection and mastering scripted by an AI agent",
-    "changes": "seamless loop made with an equal-power crossfade, band limited, mono-safe stereo widening, loudness and true-peak limit, 48 kHz OGG Vorbis q5"
+    "changes": "equal-power loop crossfade, treble attenuation, mono-safe stereo widening, loudness and true-peak limit, 48 kHz OGG Vorbis q5"
   },
   {
     "file": "audio/ambience/orbit_quiet.ogg",
     "source": "generated for this project from a text prompt",
     "tool": "OpenAI Codex CLI, Sound tool (audiogen:generate-audio 1.0.25)",
-    "model": "gpt-6.3-astra (session driver); the audio model behind the Sound tool is unknown",
+    "model": "OpenAI Codex (session driver), the audio model behind the Sound tool is unknown",
     "date": "2026-12-26",
-    "prompt_summary": "loop: the quiet of orbit heard from inside a suit: very soft deep-space hush, a slow airy shimmering tone bed, peaceful and vast, no beeps.",
+    "prompt_summary": "The quiet electrical room tone of a small spacecraft at rest, recorded by a contact microphone on a padded instrument panel. Steady gently vibrating transformer hum centred around 160 Hz, warm and smooth with muted soft harmonics and subtle slow natural movement. Calm steady state. No sub bass or air noise, no distinct events.",
     "author": "Horyzont project",
     "license": "not decided (the repository has no LICENSE file); generated through OpenAI Codex, so the provider's terms also apply",
     "ai_share": "audio signal fully AI generated from a text prompt, no recorded or third-party samples supplied; take selection and mastering scripted by an AI agent",
-    "changes": "seamless loop made with an equal-power crossfade, band limited, mono-safe stereo widening, loudness and true-peak limit, 48 kHz OGG Vorbis q5"
+    "changes": "band limited to a muffled hum, side channel reduced, slow gain smoothing, equal-power loop crossfade, loudness and true-peak limit, 48 kHz OGG Vorbis q5"
   },
   {
     "file": "audio/ambience/ship_interior.ogg",
@@ -63,13 +63,13 @@
     "file": "audio/ambience/wind_light.ogg",
     "source": "generated for this project from a text prompt",
     "tool": "OpenAI Codex CLI, Sound tool (audiogen:generate-audio 1.0.25)",
-    "model": "gpt-6.3-astra (session driver); the audio model behind the Sound tool is unknown",
+    "model": "OpenAI Codex (session driver), the audio model behind the Sound tool is unknown",
     "date": "2026-12-26",
-    "prompt_summary": "loop: a light gentle breeze over open alien plains, soft airy hiss with slow mild swells, a little distant grass rustle, no birds, no music.",
+    "prompt_summary": "High quality nature sound library, gentle wind in distant pine needles on a clear still day. Very even soothing soft airy broadband shushing, with just a little delicate movement as the breeze passes. Clean quiet smooth sound from far overhead. No foreground sounds, no fluttering or clicks, no microphone distortion, no hollow tones, no wildlife.",
     "author": "Horyzont project",
     "license": "not decided (the repository has no LICENSE file); generated through OpenAI Codex, so the provider's terms also apply",
     "ai_share": "audio signal fully AI generated from a text prompt, no recorded or third-party samples supplied; take selection and mastering scripted by an AI agent",
-    "changes": "seamless loop made with an equal-power crossfade, band limited, mono-safe stereo widening, loudness and true-peak limit, 48 kHz OGG Vorbis q5"
+    "changes": "reverse stereo layer, low cut, transient and swell smoothing, equal-power loop crossfade, mono-safe stereo widening, loudness and true-peak limit, 48 kHz OGG Vorbis q5"
   },
   {
     "file": "audio/ambience/wind_strong.ogg",
@@ -255,49 +255,49 @@
     "file": "audio/effects/fill_01.wav",
     "source": "generated for this project from a text prompt",
     "tool": "OpenAI Codex CLI, Sound tool (audiogen:generate-audio 1.0.25)",
-    "model": "gpt-6.3-astra (session driver); the audio model behind the Sound tool is unknown",
+    "model": "OpenAI Codex (session driver), the audio model behind the Sound tool is unknown",
     "date": "2026-12-26",
-    "prompt_summary": "a handheld sci-fi terrain tool adding soil: a short soft reversed energy pulse with earth and pebbles pouring and packing into place, under 0.7 seconds.",
+    "prompt_summary": "Handheld energy tool compacting fresh earth into place. A very short round electronic sine pluck combined tightly with a low solid tamping thud and a little patter of loose dirt granules landing on the ground, all within 400 milliseconds. Subtle luminous synth pop tucked beneath tactile soil, vary pulse pitch, weight and grit each time. Instant contact, no reverse swell or vowel sound. + A heavy clump of damp garden earth thrown down onto loose soil. A low padded impact, immediately followed by a spray of little pebbles and gritty crumbs settling in a short irregular patter. Vary amount of loose grit and shape of each clod. Earthy, satisfying, lasts about 0.4 seconds.",
     "author": "Horyzont project",
     "license": "not decided (the repository has no LICENSE file); generated through OpenAI Codex, so the provider's terms also apply",
     "ai_share": "audio signal fully AI generated from a text prompt, no recorded or third-party samples supplied; take selection and mastering scripted by an AI agent",
-    "changes": "one take cut out of a multi-take generation by silence detection; mixed to mono, high-pass, silence trimmed, 2-10 ms fades, loudness and true-peak limit, DC removed, 48 kHz"
+    "changes": "pitched synth pulse and timed earth impact from two sheets, mono, high-pass, silence trimmed, fades, loudness and true-peak limit, DC removed, 48 kHz PCM16"
   },
   {
     "file": "audio/effects/fill_02.wav",
     "source": "generated for this project from a text prompt",
     "tool": "OpenAI Codex CLI, Sound tool (audiogen:generate-audio 1.0.25)",
-    "model": "gpt-6.3-astra (session driver); the audio model behind the Sound tool is unknown",
+    "model": "OpenAI Codex (session driver), the audio model behind the Sound tool is unknown",
     "date": "2026-12-26",
-    "prompt_summary": "a handheld sci-fi terrain tool adding soil: a short soft reversed energy pulse with earth and pebbles pouring and packing into place, under 0.7 seconds.",
+    "prompt_summary": "Handheld energy tool compacting fresh earth into place. A very short round electronic sine pluck combined tightly with a low solid tamping thud and a little patter of loose dirt granules landing on the ground, all within 400 milliseconds. Subtle luminous synth pop tucked beneath tactile soil, vary pulse pitch, weight and grit each time. Instant contact, no reverse swell or vowel sound. + A heavy clump of damp garden earth thrown down onto loose soil. A low padded impact, immediately followed by a spray of little pebbles and gritty crumbs settling in a short irregular patter. Vary amount of loose grit and shape of each clod. Earthy, satisfying, lasts about 0.4 seconds.",
     "author": "Horyzont project",
     "license": "not decided (the repository has no LICENSE file); generated through OpenAI Codex, so the provider's terms also apply",
     "ai_share": "audio signal fully AI generated from a text prompt, no recorded or third-party samples supplied; take selection and mastering scripted by an AI agent",
-    "changes": "one take cut out of a multi-take generation by silence detection; mixed to mono, high-pass, silence trimmed, 2-10 ms fades, loudness and true-peak limit, DC removed, 48 kHz"
+    "changes": "pitched synth pulse and timed earth impact from two sheets, mono, high-pass, silence trimmed, fades, loudness and true-peak limit, DC removed, 48 kHz PCM16"
   },
   {
     "file": "audio/effects/fill_03.wav",
     "source": "generated for this project from a text prompt",
     "tool": "OpenAI Codex CLI, Sound tool (audiogen:generate-audio 1.0.25)",
-    "model": "gpt-6.3-astra (session driver); the audio model behind the Sound tool is unknown",
+    "model": "OpenAI Codex (session driver), the audio model behind the Sound tool is unknown",
     "date": "2026-12-26",
-    "prompt_summary": "a handheld sci-fi terrain tool adding soil: a short soft reversed energy pulse with earth and pebbles pouring and packing into place, under 0.7 seconds.",
+    "prompt_summary": "Handheld energy tool compacting fresh earth into place. A very short round electronic sine pluck combined tightly with a low solid tamping thud and a little patter of loose dirt granules landing on the ground, all within 400 milliseconds. Subtle luminous synth pop tucked beneath tactile soil, vary pulse pitch, weight and grit each time. Instant contact, no reverse swell or vowel sound. + A heavy clump of damp garden earth thrown down onto loose soil. A low padded impact, immediately followed by a spray of little pebbles and gritty crumbs settling in a short irregular patter. Vary amount of loose grit and shape of each clod. Earthy, satisfying, lasts about 0.4 seconds.",
     "author": "Horyzont project",
     "license": "not decided (the repository has no LICENSE file); generated through OpenAI Codex, so the provider's terms also apply",
     "ai_share": "audio signal fully AI generated from a text prompt, no recorded or third-party samples supplied; take selection and mastering scripted by an AI agent",
-    "changes": "one take cut out of a multi-take generation by silence detection; mixed to mono, high-pass, silence trimmed, 2-10 ms fades, loudness and true-peak limit, DC removed, 48 kHz"
+    "changes": "pitched synth pulse and timed earth impact from two sheets, mono, high-pass, silence trimmed, fades, loudness and true-peak limit, DC removed, 48 kHz PCM16"
   },
   {
     "file": "audio/effects/fill_04.wav",
     "source": "generated for this project from a text prompt",
     "tool": "OpenAI Codex CLI, Sound tool (audiogen:generate-audio 1.0.25)",
-    "model": "gpt-6.3-astra (session driver); the audio model behind the Sound tool is unknown",
+    "model": "OpenAI Codex (session driver), the audio model behind the Sound tool is unknown",
     "date": "2026-12-26",
-    "prompt_summary": "a handheld sci-fi terrain tool adding soil: a short soft reversed energy pulse with earth and pebbles pouring and packing into place, under 0.7 seconds.",
+    "prompt_summary": "Handheld energy tool compacting fresh earth into place. A very short round electronic sine pluck combined tightly with a low solid tamping thud and a little patter of loose dirt granules landing on the ground, all within 400 milliseconds. Subtle luminous synth pop tucked beneath tactile soil, vary pulse pitch, weight and grit each time. Instant contact, no reverse swell or vowel sound. + A heavy clump of damp garden earth thrown down onto loose soil. A low padded impact, immediately followed by a spray of little pebbles and gritty crumbs settling in a short irregular patter. Vary amount of loose grit and shape of each clod. Earthy, satisfying, lasts about 0.4 seconds.",
     "author": "Horyzont project",
     "license": "not decided (the repository has no LICENSE file); generated through OpenAI Codex, so the provider's terms also apply",
     "ai_share": "audio signal fully AI generated from a text prompt, no recorded or third-party samples supplied; take selection and mastering scripted by an AI agent",
-    "changes": "one take cut out of a multi-take generation by silence detection; mixed to mono, high-pass, silence trimmed, 2-10 ms fades, loudness and true-peak limit, DC removed, 48 kHz"
+    "changes": "pitched synth pulse and timed earth impact from two sheets, mono, high-pass, silence trimmed, fades, loudness and true-peak limit, DC removed, 48 kHz PCM16"
   },
   {
     "file": "audio/effects/footstep_dirt_01.wav",
@@ -435,25 +435,25 @@
     "file": "audio/effects/footstep_metal_06.wav",
     "source": "generated for this project from a text prompt",
     "tool": "OpenAI Codex CLI, Sound tool (audiogen:generate-audio 1.0.25)",
-    "model": "gpt-6.3-astra (session driver); the audio model behind the Sound tool is unknown",
+    "model": "OpenAI Codex (session driver), the audio model behind the Sound tool is unknown",
     "date": "2026-12-26",
-    "prompt_summary": "a single footstep on a solid metal deck plate of a spaceship: short damped clank with a soft ring, not loud.",
+    "prompt_summary": "A single boot step onto a resonant steel spaceship deck plate, a crisp bright metallic clink on impact above a rounded heel knock, very short silvery ring damped by the sole, under 250 ms. Clear upper attack each time, never piercing. + A hard boot heel tapping a thin steel walkway panel. A clear high-mid pitched metallic CLANK with a bright little rattle of the plate against its frame, sharp click then muted hollow steel resonance fading immediately. Light touch, no bass, no long ringing. Duration 0.2 s. + One precise metallic impact like a boot buckle striking the ribbed sheet metal floor of a spacecraft. Bright tinny steel clink over a firm damped clunk, a very brief shimmering metallic vibration. Clean close clear upper mids, less than a third of a second.",
     "author": "Horyzont project",
     "license": "not decided (the repository has no LICENSE file); generated through OpenAI Codex, so the provider's terms also apply",
     "ai_share": "audio signal fully AI generated from a text prompt, no recorded or third-party samples supplied; take selection and mastering scripted by an AI agent",
-    "changes": "one take cut out of a multi-take generation by silence detection; mixed to mono, high-pass, silence trimmed, 2-10 ms fades, loudness and true-peak limit, DC removed, 48 kHz"
+    "changes": "layered boot contact, deck knock and pitch-adjusted steel attack, mono, high-pass, silence trimmed, fades, loudness and true-peak limit, DC removed, 48 kHz PCM16"
   },
   {
     "file": "audio/effects/footstep_sand_01.wav",
     "source": "generated for this project from a text prompt",
     "tool": "OpenAI Codex CLI, Sound tool (audiogen:generate-audio 1.0.25)",
-    "model": "gpt-6.3-astra (session driver); the audio model behind the Sound tool is unknown",
+    "model": "OpenAI Codex (session driver), the audio model behind the Sound tool is unknown",
     "date": "2026-12-26",
-    "prompt_summary": "a single footstep on dry loose sand: soft hissing grainy shush.",
+    "prompt_summary": "A padded hiking boot planting firmly on a layer of fine dry sand over packed ground. A clear weighty soft heel thump first, simultaneous with a tiny crunchy scuff of sand grains pressed out under the sole. Compact, under a quarter second. Emphasize foot contact, no sliding. + A short single walking step in coarse dry beach sand. A brief granular sandy crunch and swishing stream of grains that ends in a soft solid thump as the rubber boot plants. Both the fine scraping sand and the weight of the heel are clearly audible. About 300 milliseconds from start to finish.",
     "author": "Horyzont project",
     "license": "not decided (the repository has no LICENSE file); generated through OpenAI Codex, so the provider's terms also apply",
     "ai_share": "audio signal fully AI generated from a text prompt, no recorded or third-party samples supplied; take selection and mastering scripted by an AI agent",
-    "changes": "one take cut out of a multi-take generation by silence detection; mixed to mono, high-pass, silence trimmed, 2-10 ms fades, loudness and true-peak limit, DC removed, 48 kHz"
+    "changes": "padded heel layered with short grain scuff, pitch and tone adjusted, mono, high-pass, silence trimmed, fades, loudness and true-peak limit, DC removed, 48 kHz PCM16"
   },
   {
     "file": "audio/effects/footstep_sand_02.wav",
@@ -471,13 +471,13 @@
     "file": "audio/effects/footstep_sand_03.wav",
     "source": "generated for this project from a text prompt",
     "tool": "OpenAI Codex CLI, Sound tool (audiogen:generate-audio 1.0.25)",
-    "model": "gpt-6.3-astra (session driver); the audio model behind the Sound tool is unknown",
+    "model": "OpenAI Codex (session driver), the audio model behind the Sound tool is unknown",
     "date": "2026-12-26",
-    "prompt_summary": "a single footstep on dry loose sand: soft hissing grainy shush.",
+    "prompt_summary": "A padded hiking boot planting firmly on a layer of fine dry sand over packed ground. A clear weighty soft heel thump first, simultaneous with a tiny crunchy scuff of sand grains pressed out under the sole. Compact, under a quarter second. Emphasize foot contact, no sliding. + A short single walking step in coarse dry beach sand. A brief granular sandy crunch and swishing stream of grains that ends in a soft solid thump as the rubber boot plants. Both the fine scraping sand and the weight of the heel are clearly audible. About 300 milliseconds from start to finish.",
     "author": "Horyzont project",
     "license": "not decided (the repository has no LICENSE file); generated through OpenAI Codex, so the provider's terms also apply",
     "ai_share": "audio signal fully AI generated from a text prompt, no recorded or third-party samples supplied; take selection and mastering scripted by an AI agent",
-    "changes": "one take cut out of a multi-take generation by silence detection; mixed to mono, high-pass, silence trimmed, 2-10 ms fades, loudness and true-peak limit, DC removed, 48 kHz"
+    "changes": "padded heel layered with short grain scuff, pitch and tone adjusted, mono, high-pass, silence trimmed, fades, loudness and true-peak limit, DC removed, 48 kHz PCM16"
   },
   {
     "file": "audio/effects/footstep_sand_04.wav",
@@ -507,13 +507,13 @@
     "file": "audio/effects/footstep_sand_06.wav",
     "source": "generated for this project from a text prompt",
     "tool": "OpenAI Codex CLI, Sound tool (audiogen:generate-audio 1.0.25)",
-    "model": "gpt-6.3-astra (session driver); the audio model behind the Sound tool is unknown",
+    "model": "OpenAI Codex (session driver), the audio model behind the Sound tool is unknown",
     "date": "2026-12-26",
-    "prompt_summary": "a single footstep on dry loose sand: soft hissing grainy shush.",
+    "prompt_summary": "A padded hiking boot planting firmly on a layer of fine dry sand over packed ground. A clear weighty soft heel thump first, simultaneous with a tiny crunchy scuff of sand grains pressed out under the sole. Compact, under a quarter second. Emphasize foot contact, no sliding. + A short single walking step in coarse dry beach sand. A brief granular sandy crunch and swishing stream of grains that ends in a soft solid thump as the rubber boot plants. Both the fine scraping sand and the weight of the heel are clearly audible. About 300 milliseconds from start to finish.",
     "author": "Horyzont project",
     "license": "not decided (the repository has no LICENSE file); generated through OpenAI Codex, so the provider's terms also apply",
     "ai_share": "audio signal fully AI generated from a text prompt, no recorded or third-party samples supplied; take selection and mastering scripted by an AI agent",
-    "changes": "one take cut out of a multi-take generation by silence detection; mixed to mono, high-pass, silence trimmed, 2-10 ms fades, loudness and true-peak limit, DC removed, 48 kHz"
+    "changes": "padded heel layered with short grain scuff, pitch and tone adjusted, mono, high-pass, silence trimmed, fades, loudness and true-peak limit, DC removed, 48 kHz PCM16"
   },
   {
     "file": "audio/effects/footstep_stone_01.wav",
@@ -663,13 +663,13 @@
     "file": "audio/effects/hit_bush_01.wav",
     "source": "generated for this project from a text prompt",
     "tool": "OpenAI Codex CLI, Sound tool (audiogen:generate-audio 1.0.25)",
-    "model": "gpt-6.3-astra (session driver); the audio model behind the Sound tool is unknown",
+    "model": "OpenAI Codex (session driver), the audio model behind the Sound tool is unknown",
     "date": "2026-12-26",
-    "prompt_summary": "a hand tool striking a leafy bush: quick rustle of leaves and thin twigs.",
+    "prompt_summary": "A wooden handle brushes through a small bush of soft green leaves and catches one springy thin twig. Feathered onset into a quick flutter of individual leaves then a tiny woody tick as it flicks free. Gentle brushing motion, no slap or heavy strike, over in a third of a second.",
     "author": "Horyzont project",
     "license": "not decided (the repository has no LICENSE file); generated through OpenAI Codex, so the provider's terms also apply",
     "ai_share": "audio signal fully AI generated from a text prompt, no recorded or third-party samples supplied; take selection and mastering scripted by an AI agent",
-    "changes": "one take cut out of a multi-take generation by silence detection; mixed to mono, high-pass, silence trimmed, 2-10 ms fades, loudness and true-peak limit, DC removed, 48 kHz"
+    "changes": "two leafy twig excerpts layered, softer onset and shortened decay, mono, high-pass, silence trimmed, fades, loudness and true-peak limit, DC removed, 48 kHz PCM16"
   },
   {
     "file": "audio/effects/hit_bush_02.wav",
@@ -819,13 +819,13 @@
     "file": "audio/effects/hit_wood_03.wav",
     "source": "generated for this project from a text prompt",
     "tool": "OpenAI Codex CLI, Sound tool (audiogen:generate-audio 1.0.25)",
-    "model": "gpt-6.3-astra (session driver); the audio model behind the Sound tool is unknown",
+    "model": "OpenAI Codex (session driver), the audio model behind the Sound tool is unknown",
     "date": "2026-12-26",
-    "prompt_summary": "a hand tool chopping into a living tree trunk: woody thock with a few splinters, under half a second.",
+    "prompt_summary": "A short hatchet chop into a thick hollow tree trunk. Deep rounded resonant wooden knock with a little crisp bark splitting crack directly on top. Strong solid woody body under the snap every time, decays in a third of a second. No metal resonance. + One blow of a heavy wooden mallet against a massive hollow oak log, a warm low woody THUNK with a very short splintering tick on contact. Full rounded knock centred in the low mids, naturally hollow. Short and dry.",
     "author": "Horyzont project",
     "license": "not decided (the repository has no LICENSE file); generated through OpenAI Codex, so the provider's terms also apply",
     "ai_share": "audio signal fully AI generated from a text prompt, no recorded or third-party samples supplied; take selection and mastering scripted by an AI agent",
-    "changes": "one take cut out of a multi-take generation by silence detection; mixed to mono, high-pass, silence trimmed, 2-10 ms fades, loudness and true-peak limit, DC removed, 48 kHz"
+    "changes": "chop attack layered with a hollow wooden mallet knock, mono, high-pass, silence trimmed, fades, loudness and true-peak limit, DC removed, 48 kHz PCM16"
   },
   {
     "file": "audio/effects/hit_wood_04.wav",
