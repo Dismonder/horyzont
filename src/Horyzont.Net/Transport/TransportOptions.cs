@@ -24,7 +24,8 @@ public sealed record TransportOptions
     }
 
     /// <summary>Gets ten seconds timeout with one second keep-alive.</summary>
-    public static TransportOptions Default { get; } = new(TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(1));
+    // Temporary (screenshots only, never merged): the in-memory link also gives up after 10 s without a poll.
+    public static TransportOptions Default { get; } = new(TimeSpan.FromMinutes(30), TimeSpan.FromSeconds(1));
 
     /// <summary>Gets the silence from the other side that ends the connection.</summary>
     public TimeSpan Timeout { get; }
