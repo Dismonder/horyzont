@@ -56,15 +56,15 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 300
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         # Self-hosted Windows uses the system Python 3.12: the action's installer needs admin rights (HKLM) and hangs there.
         if: runner.environment == 'github-hosted'
         with:
           python-version: "3.12"
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         # Self-hosted Windows uses the installed .NET SDK: the action cannot write to C:\Program Files\dotnet without admin rights.
         if: runner.environment == 'github-hosted'
         with:
@@ -87,13 +87,13 @@ jobs:
         run: echo "key=$(cat engine/engine.json tools/engine/build.py | sha256sum | cut -c1-12)" >> "$GITHUB_OUTPUT"
 
       - name: Cache engine output
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: engine/out/${{ steps.key.outputs.key }}
           key: engine-out-${{ matrix.target }}-${{ steps.key.outputs.key }}
 
       - name: Cache SCons
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: cache/scons
           key: scons-${{ matrix.target }}-${{ steps.key.outputs.key }}
@@ -104,7 +104,7 @@ jobs:
 
       - name: Upload editor
         if: matrix.target == 'editor-windows'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: engine-windows-editor
           path: |
@@ -115,7 +115,7 @@ jobs:
 
       - name: Upload NuGet packages
         if: matrix.target == 'editor-windows'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: engine-nupkgs
           path: engine/out/${{ steps.key.outputs.key }}/nupkgs/*.nupkg
@@ -123,7 +123,7 @@ jobs:
 
       - name: Upload Windows debug template
         if: matrix.target == 'template-windows-debug'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: engine-windows-template-debug
           path: engine/out/${{ steps.key.outputs.key }}/godot.windows.template_debug.double.x86_64.mono*.exe
@@ -131,7 +131,7 @@ jobs:
 
       - name: Upload Windows release template
         if: matrix.target == 'template-windows-release'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: engine-windows-template-release
           path: engine/out/${{ steps.key.outputs.key }}/godot.windows.template_release.double.x86_64.mono*.exe
@@ -139,7 +139,7 @@ jobs:
 
       - name: Upload Linux template
         if: matrix.target == 'template-linux-release'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: engine-linux-template
           path: engine/out/${{ steps.key.outputs.key }}/godot.linuxbsd.template_release.double.x86_64.mono
@@ -147,7 +147,7 @@ jobs:
 
       - name: Upload Linux editor
         if: matrix.target == 'editor-linux'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: engine-linux-editor
           path: |
