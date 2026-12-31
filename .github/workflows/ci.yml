@@ -32,9 +32,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         # Self-hosted Windows uses the installed .NET SDK: the action cannot write to C:\Program Files\dotnet without admin rights.
         if: runner.environment == 'github-hosted'
         with:
@@ -88,14 +88,14 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Game assets (models, textures, sounds) live in Git LFS. Every download counts against the monthly LFS bandwidth of the
       # account, so the objects come from the Actions cache and only new ones from LFS. The pictures in docs are not needed here.
       - name: List the LFS files
         run: git lfs ls-files --long --exclude="docs/**" | sort > .lfs-files
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: .git/lfs/objects
           key: lfs-${{ hashFiles('.lfs-files') }}
@@ -111,13 +111,13 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         # Self-hosted Windows uses the installed .NET SDK: the action cannot write to C:\Program Files\dotnet without admin rights.
         if: runner.environment == 'github-hosted'
         with:
           global-json-file: global.json
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         # Self-hosted Windows uses the system Python 3.12: the action's installer needs admin rights (HKLM) and hangs there.
         if: runner.environment == 'github-hosted'
         with:
@@ -226,7 +226,7 @@ jobs:
 
       - name: Upload generator report
         if: matrix.part == 'rest'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: generator-report-${{ runner.os }}-editor
           path: generator-report/*.json
@@ -235,7 +235,7 @@ jobs:
 
       - name: Upload engine test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: engine-tests-${{ runner.os }}-${{ matrix.part }}
           path: game/TestResults/*.trx
@@ -265,15 +265,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         # Self-hosted Windows uses the system Python 3.12: the action's installer needs admin rights (HKLM) and hangs there.
         if: runner.environment == 'github-hosted'
         with:
           python-version: "3.12"
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: generator-report-*-editor
           path: reports
